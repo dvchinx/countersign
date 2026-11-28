@@ -14,6 +14,7 @@ public final class ResultWithheldException extends CountersignException {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    /** The redaction rule that failed, so a caller can name it without the data the rule was redacting. */
     private final String ruleId;
 
     ResultWithheldException(String ruleId) {
