@@ -34,8 +34,13 @@ signature: a policy decision, a human approval when needed, and an Ed25519-signe
 
 ### Current status
 
-Pre-alpha. We are building the MVP (see "MVP scope" below). Public APIs may still change, but
-every change to a public type must be deliberate (see "Public API rules").
+Pre-alpha, released on Maven Central. `0.1.0` shipped the MVP (see "MVP scope" below); `0.2.0` added redaction of
+tool arguments and results (ADR 0015), the principal from Spring Security (ADR 0014) and Spring AI 2.1 tool call
+confirmation (ADR 0013). `CHANGELOG.md` lists what each release adds; `main` builds the next `-SNAPSHOT`.
+
+Public APIs may still change before `1.0`, but every change to a public type must be deliberate (see "Public API
+rules"). Released data must keep working: receipts signed by an earlier release keep verifying, and a schema change
+ships with the SQL to upgrade, listed under "Breaking".
 
 ## Tech stack
 
@@ -273,7 +278,7 @@ without touching the policy engine:
 
 ## MVP scope
 
-Done means: published to Maven Central as `0.1.0` with the banking demo and a recorded GIF.
+Shipped in `0.1.0`, published to Maven Central with the banking demo and a recorded GIF.
 
 - [x] `countersign-core`: model, `PolicyEngine` (first match wins, default decision), SpEL conditions with `SimpleEvaluationContext`
 - [x] Receipts: canonical JSON, SHA-256 chain, Ed25519 signing, verification utility
@@ -286,7 +291,7 @@ Done means: published to Maven Central as `0.1.0` with the banking demo and a re
 - [x] Example `banking-agent` (blocks a large transfer, asks approval, shows receipt)
 - [x] README with quickstart, GIF, comparison table
 
-Out of scope for MVP (do not start without discussion): LLM-based classifiers, UI dashboard,
+Still out of scope (do not start without discussion): LLM-based classifiers, UI dashboard,
 non-Spring frameworks, A2A protocol, multi-tenant policy management, remote policy server.
 
 ## What NOT to do
