@@ -34,3 +34,10 @@ jobs:
       # Same command contributors run locally. Docker is available on ubuntu-latest for Testcontainers.
       - name: Verify
         run: ./mvnw --batch-mode --no-transfer-progress -Dspring-ai.version=${{ matrix.spring-ai }} verify
+
+      # Builds the sources and Javadoc jars the way the release does, without signing, so that a Javadoc warning fails
+      # the pull request instead of the release (it failed v0.2.0's first attempt). Once is enough: the docs do not
+      # depend on the Spring AI line.
+      - name: Javadoc as released
+        if: matrix.spring-ai == '2.0.2'
+        run: ./mvnw --batch-mode --no-transfer-progress -Prelease -Dgpg.skip=true -DskipTests package
