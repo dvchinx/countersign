@@ -7,11 +7,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Changed
-
-- `CLAUDE.md` describes the project as released: the MVP shipped in 0.1.0, what 0.2.0 added, and that data written
-  by a release must keep working after an upgrade.
-
 ## [0.2.0] - 2026-11-28
 
 ### Breaking
@@ -99,6 +94,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `CONTRIBUTING.md` describes redaction as an obligation, not a planned `REDACT` decision.
 - The release build waits until the Central Portal validates the bundle instead of until it is published, so slow
   publishing no longer fails the release workflow after a successful upload.
+- CI builds the sources and Javadoc jars the way the release does, so a Javadoc warning fails the pull request instead
+  of the release.
+- `CLAUDE.md` describes the project as released: the MVP shipped in 0.1.0, what 0.2.0 added, and that data written
+  by a release must keep working after an upgrade.
 
 ### Removed
 
