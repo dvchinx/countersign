@@ -107,7 +107,7 @@ the audit sink and listeners all follow the enforced decision. In particular:
 Monitor mode relaxes what monitored policies *decide*, never the integrity of the call or of its record:
 
 | Failure | `enforce` | Monitored policy |
-|---|---|---|
+| --- | --- | --- |
 | A policy condition throws | refused, `EVALUATION_FAILED` | runs; observed `EVALUATION_FAILED`, logged and counted |
 | Arguments are not a JSON object | refused | refused |
 | The principal resolver throws | refused | refused |
