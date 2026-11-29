@@ -409,3 +409,7 @@ If Countersign looks useful to you, a ⭐ helps other Spring teams find it.
 ## License
 
 Apache License 2.0. See [`LICENSE`](LICENSE).
+
+## Listed on
+
+[![M8ven Score](https://m8ven.ai/badge/mcp/dvchinx-countersign-n4j2qg?v=6c8dc3ab295f2ae9edb9cb1ece099b09)](https://m8ven.ai/mcp/dvchinx-countersign-n4j2qg?s=readme)
