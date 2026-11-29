@@ -3,6 +3,7 @@ package io.github.dvchinx.countersign.autoconfigure;
 import io.github.dvchinx.countersign.core.audit.InMemoryAuditSink;
 import io.github.dvchinx.countersign.core.guard.ToolCallGuard;
 import io.github.dvchinx.countersign.core.model.Decision;
+import io.github.dvchinx.countersign.core.policy.EnforcementMode;
 import io.github.dvchinx.countersign.core.policy.Policy;
 import io.github.dvchinx.countersign.core.policy.PolicyEngine;
 import io.github.dvchinx.countersign.core.receipt.ArgumentsHmac;
@@ -82,7 +83,10 @@ public class CountersignAutoConfiguration {
             List<Policy> policies = new ArrayList<>(PolicyFactory.fromProperties(properties.getPolicies()));
             policyBeans.orderedStream().forEach(policies::add);
             return new PolicyEngine(
-                    policies, annotatedPolicies(properties, context), PolicyFactory.defaultDecision(properties));
+                    policies,
+                    annotatedPolicies(properties, context),
+                    PolicyFactory.defaultDecision(properties),
+                    properties.getMode());
         }
 
         /** Mandatory policies from @RequiresApproval, found in the application's packages and any configured ones. */
@@ -169,8 +173,10 @@ public class CountersignAutoConfiguration {
                         engine.policies().size() + engine.mandatoryPolicies().size();
                 int redactions = guard.redactionRules().size();
                 LOG.info(
-                        "Countersign is active: {} {} ({} from @RequiresApproval), default decision {}, receipts"
-                                + " stream '{}', audit sink {}{}, approvals {}, principal from {}, {} redaction {}",
+                        "Countersign is active in {} mode: {} {} ({} from @RequiresApproval), default decision {},"
+                                + " receipts stream '{}', audit sink {}{}, approvals {}, principal from {}, {} redaction"
+                                + " {}",
+                        engine.mode(),
                         total,
                         total == 1 ? "policy" : "policies",
                         engine.mandatoryPolicies().size(),
@@ -188,14 +194,21 @@ public class CountersignAutoConfiguration {
                                         + principalResolver.getClass().getSimpleName(),
                         redactions,
                         redactions == 1 ? "rule" : "rules");
-                boolean approvalNeeded = engine.defaultDecision().type() == Decision.Type.REQUIRE_APPROVAL
-                        || Stream.concat(engine.policies().stream(), engine.mandatoryPolicies().stream())
-                                .anyMatch(policy -> policy.decision().type() == Decision.Type.REQUIRE_APPROVAL);
+                List<Policy> monitored = engine.policies().stream()
+                        .filter(policy -> policy.modeOr(engine.mode()) == EnforcementMode.MONITOR)
+                        .toList();
+                reportMonitoring(engine, monitored);
+                boolean defaultEnforced = engine.mode() == EnforcementMode.ENFORCE;
+                boolean approvalNeeded =
+                        (defaultEnforced && engine.defaultDecision().type() == Decision.Type.REQUIRE_APPROVAL)
+                                || Stream.concat(engine.policies().stream(), engine.mandatoryPolicies().stream())
+                                        .filter(policy -> !monitored.contains(policy))
+                                        .anyMatch(policy -> policy.decision().type() == Decision.Type.REQUIRE_APPROVAL);
                 if (approvalNeeded && gateway == null) {
                     LOG.warn("Some calls require approval, but no ApprovalGateway bean is defined: they will all be"
                             + " denied. Define one, for example an InMemoryApprovalGateway behind an approval screen.");
                 }
-                if (engine.defaultDecision().type() != Decision.Type.DENY) {
+                if (defaultEnforced && engine.defaultDecision().type() != Decision.Type.DENY) {
                     LOG.warn(
                             "Countersign default decision is {}: tool calls that no policy matches are not denied",
                             engine.defaultDecision().type());
@@ -206,6 +219,36 @@ public class CountersignAutoConfiguration {
                 }
             };
         }
+    }
+
+    /**
+     * Warns at every startup when anything is only monitored (ADR 0016), so nobody mistakes observing for being
+     * protected.
+     */
+    private static void reportMonitoring(PolicyEngine engine, List<Policy> monitored) {
+        if (engine.mode() == EnforcementMode.MONITOR) {
+            List<String> enforced = engine.policies().stream()
+                    .filter(policy -> !monitored.contains(policy))
+                    .map(Policy::id)
+                    .toList();
+            LOG.warn(
+                    "Countersign is in MONITOR mode (countersign.mode=monitor): tool calls are evaluated and recorded"
+                            + " but NOT blocked. Monitored: {}, and the default decision {}. Still enforced: {}{} from"
+                            + " @RequiresApproval. Watch countersign.monitored, then switch policies to enforce.",
+                    ids(monitored),
+                    engine.defaultDecision().type(),
+                    enforced.isEmpty() ? "" : enforced + " and ",
+                    engine.mandatoryPolicies().size());
+        } else if (!monitored.isEmpty()) {
+            LOG.warn(
+                    "Countersign policies {} are only monitored (mode: monitor): they are recorded but do not block"
+                            + " tool calls",
+                    ids(monitored));
+        }
+    }
+
+    private static List<String> ids(List<Policy> policies) {
+        return policies.stream().map(Policy::id).toList();
     }
 
     /** The signed-in Spring Security user as the principal of each call. */

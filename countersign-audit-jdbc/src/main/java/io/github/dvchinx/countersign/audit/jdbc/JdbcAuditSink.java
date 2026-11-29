@@ -3,6 +3,7 @@ package io.github.dvchinx.countersign.audit.jdbc;
 import io.github.dvchinx.countersign.core.model.ApprovalOutcome;
 import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.EvaluationResult;
+import io.github.dvchinx.countersign.core.model.ObservedDecision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.spi.AuditSink;
 import java.io.IOException;
@@ -36,8 +37,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * fails on the primary key, so a stream cannot hold two receipts with the same sequence.
  *
  * <p>Create the table with {@link #createSchema(DataSource)}, or run {@link #SCHEMA_RESOURCE} with your own
- * migration tool. A table created by 0.1.0 lacks the {@code redactions} column (ADR 0015): {@code createSchema} adds
- * it, and a migration tool must run {@link #ADD_REDACTIONS_COLUMN}. Requires PostgreSQL 14 or later. Thread-safe.
+ * migration tool. A table created by 0.1.0 lacks the {@code redactions} column (ADR 0015), and one created by 0.1.0 or
+ * 0.2.0 lacks the {@code observed_*} columns (ADR 0016): {@code createSchema} adds them, and a migration tool must run
+ * {@link #ADD_REDACTIONS_COLUMN} and {@link #ADD_OBSERVED_COLUMNS}. Requires PostgreSQL 14 or later. Thread-safe.
  */
 public final class JdbcAuditSink implements AuditSink {
 
@@ -54,16 +56,30 @@ public final class JdbcAuditSink implements AuditSink {
     public static final String ADD_REDACTIONS_COLUMN =
             "ALTER TABLE " + TABLE + " ADD COLUMN IF NOT EXISTS redactions text[] NOT NULL DEFAULT '{}'";
 
+    /**
+     * The statement that brings a table created by 0.1.0 or 0.2.0 up to date with monitor mode (ADR 0016), for
+     * applications that manage the schema themselves. Run it before upgrading: without the columns, every insert
+     * fails.
+     */
+    public static final String ADD_OBSERVED_COLUMNS = "ALTER TABLE " + TABLE
+            + " ADD COLUMN IF NOT EXISTS observed_decision text,"
+            + " ADD COLUMN IF NOT EXISTS observed_basis text,"
+            + " ADD COLUMN IF NOT EXISTS observed_policy text,"
+            + " ADD COLUMN IF NOT EXISTS observed_reason text";
+
+    private static final List<String> OBSERVED_COLUMNS =
+            List.of("observed_decision", "observed_basis", "observed_policy", "observed_reason");
+
     // Any constant works; it only has to be the same for every instance creating the schema at once.
     private static final long SCHEMA_LOCK_KEY = 0x436f_756e_7465_7273L;
 
     private static final String COLUMNS =
             "stream_id, sequence_number, invocation_id, tool, args_hmac, decision, reason,"
                     + " basis, matched_policies, approval, approver, principal, conversation_id, created_at, previous_hash,"
-                    + " hash, signature, redactions";
+                    + " hash, signature, redactions, observed_decision, observed_basis, observed_policy, observed_reason";
 
-    private static final String INSERT =
-            "INSERT INTO " + TABLE + " (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String INSERT = "INSERT INTO " + TABLE + " (" + COLUMNS
+            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private static final String SELECT_STREAM =
             "SELECT " + COLUMNS + " FROM " + TABLE + " WHERE stream_id = ? ORDER BY sequence_number";
@@ -102,8 +118,13 @@ public final class JdbcAuditSink implements AuditSink {
             Boolean exists = jdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class, TABLE);
             if (!Boolean.TRUE.equals(exists)) {
                 jdbc.execute(script);
-            } else if (!hasColumn(jdbc, "redactions")) {
+                return;
+            }
+            if (!hasColumn(jdbc, "redactions")) {
                 jdbc.execute(ADD_REDACTIONS_COLUMN);
+            }
+            if (!OBSERVED_COLUMNS.stream().allMatch(column -> hasColumn(jdbc, column))) {
+                jdbc.execute(ADD_OBSERVED_COLUMNS);
             }
         });
     }
@@ -155,6 +176,11 @@ public final class JdbcAuditSink implements AuditSink {
                 ps.setString(16, receipt.hash());
                 ps.setString(17, receipt.signature());
                 ps.setArray(18, redactions);
+                ObservedDecision observed = receipt.observed();
+                ps.setString(19, observed == null ? null : observed.decision().name());
+                ps.setString(20, observed == null ? null : observed.basis().name());
+                ps.setString(21, observed == null ? null : observed.policyId());
+                ps.setString(22, observed == null ? null : observed.reason());
             } finally {
                 policies.free();
                 redactions.free();
@@ -199,6 +225,7 @@ public final class JdbcAuditSink implements AuditSink {
                     EvaluationResult.Basis.valueOf(rs.getString("basis")),
                     strings(rs, "matched_policies"),
                     strings(rs, "redactions"),
+                    observed(rs),
                     approval(rs.getString("approval")),
                     rs.getString("approver"),
                     rs.getString("principal"),
@@ -222,6 +249,19 @@ public final class JdbcAuditSink implements AuditSink {
         } finally {
             array.free();
         }
+    }
+
+    private static @Nullable ObservedDecision observed(ResultSet rs) throws SQLException {
+        String decision = rs.getString("observed_decision");
+        String basis = rs.getString("observed_basis");
+        String policy = rs.getString("observed_policy");
+        String reason = rs.getString("observed_reason");
+        if (decision == null && basis == null && policy == null && reason == null) {
+            return null;
+        }
+        // A half-written observed decision is not one: valueOf(null) throws, and the row is reported as invalid.
+        return new ObservedDecision(
+                Decision.Type.valueOf(decision), EvaluationResult.Basis.valueOf(basis), policy, reason);
     }
 
     private static @Nullable ApprovalOutcome approval(@Nullable String name) {

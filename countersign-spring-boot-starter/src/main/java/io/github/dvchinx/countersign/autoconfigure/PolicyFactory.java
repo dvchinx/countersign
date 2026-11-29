@@ -52,7 +52,13 @@ final class PolicyFactory {
                 properties.getTools().stream().map(ToolPattern::of).toList();
         String when = properties.getWhen();
         Condition condition = when == null || when.isBlank() ? Condition.always() : SpelCondition.parse(when);
-        return new Policy(id, tools, condition, decision(id, type, properties.getReason()), properties.getPriority());
+        return new Policy(
+                id,
+                tools,
+                condition,
+                decision(id, type, properties.getReason()),
+                properties.getPriority(),
+                properties.getMode());
     }
 
     private static Decision decision(String id, Decision.Type type, @Nullable String reason) {

@@ -7,6 +7,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Breaking
+
+- `countersign-audit-jdbc` stores four new nullable columns, `observed_decision`, `observed_basis`, `observed_policy`
+  and `observed_reason`. `JdbcAuditSink.createSchema` (the default, `countersign.audit.jdbc.initialize-schema=true`)
+  adds them to a table created by 0.1.0 or 0.2.0. If you manage the schema with Flyway or Liquibase, run
+  `JdbcAuditSink.ADD_OBSERVED_COLUMNS` as a migration before upgrading; without it every insert fails (refused calls
+  with `countersign.audit.strict=true`, otherwise logged and counted).
+- `Policy`, `Receipt` and `DecisionEvent` gained a record component (ADR 0016). Their 0.2.0 constructors are kept, so
+  code that builds them still compiles; only record deconstruction patterns over them need the new component.
+
+### Added
+
+- Monitor mode ([ADR 0016](docs/adr/0016-monitor-mode.md)). `countersign.mode: monitor` evaluates and records every
+  policy without blocking any call, so a team can put Countersign in production and see what its policies would do
+  before they can break anything. `countersign.policies[n].mode` (`enforce` or `monitor`) overrides it per policy:
+  turn policies on one at a time under a global `monitor`, or try a new one under the default `enforce`. A monitored
+  `deny` lets the call run, a monitored `require-approval` asks nobody, and a monitored policy whose condition throws
+  is recorded instead of refusing the call. `@RequiresApproval` is always enforced, and every other failure still
+  refuses the call in both modes.
+- Receipts keep what was enforced in `decision`, and record what enforcing every policy would have decided in a new
+  `observed` field (`ObservedDecision`: decision, basis, policy, reason), only when it differs. It is left out of the
+  hashed JSON when absent, so receipts from 0.1.0 and 0.2.0 keep verifying. `PolicyEngine.assess` returns both
+  results; `PolicyEngine.evaluate` still returns the enforced one.
+- `countersign.monitored` counter (tags `tool`, `decision`, `policy`, `basis` of what would have been decided), and
+  `countersign.observed.decision` and `countersign.observed.policy` on the tool call's trace span.
+  `DecisionEvent.observed()` lets your own listeners see it.
+- `AuditSinkContract` checks that a sink stores a receipt's observed decision.
+
+### Changed
+
+- The startup line says which mode Countersign runs in (`Countersign is active in ENFORCE mode: ...`). In monitor
+  mode, or when any policy is only monitored, a warning at every startup lists what is only monitored and what is
+  still enforced. The warning about a missing `ApprovalGateway` now counts only enforced `require-approval` policies.
+- The `countersign-audit-jdbc` tests keep one idle connection per test pool instead of eight, so the suite no longer
+  runs out of PostgreSQL connections as it grows.
+
 ## [0.2.0] - 2026-11-28
 
 ### Breaking

@@ -7,6 +7,7 @@ import io.github.dvchinx.countersign.core.model.ApprovalOutcome;
 import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.EvaluationResult;
 import io.github.dvchinx.countersign.core.model.JsonObject;
+import io.github.dvchinx.countersign.core.model.ObservedDecision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.model.ToolInvocation;
 import io.github.dvchinx.countersign.core.receipt.VerificationResult.Invalid;
@@ -22,7 +23,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Receipts written by 0.1.0 must keep verifying (ADR 0003, ADR 0015).
+ * Receipts written by 0.1.0 must keep verifying (ADR 0003, ADR 0015, ADR 0016).
  *
  * <p>The two receipts below were created and signed by Countersign 0.1.0, with a fixed key and clock, and are copied
  * here byte for byte. Every later change to the receipt format must leave them valid.
@@ -106,7 +107,75 @@ class ReceiptFormatCompatibilityTest {
         Receipt receipt = chain().append(transfer(), needsApproval(), ApprovalOutcome.APPROVED, "bob", List.of());
 
         assertThat(receipt).isEqualTo(APPROVED_TRANSFER);
-        assertThat(ReceiptBody.of(receipt).canonicalJson()).doesNotContain("redactions");
+        assertThat(ReceiptBody.of(receipt).canonicalJson())
+                .doesNotContain("redactions")
+                .doesNotContain("observed");
+    }
+
+    @Test
+    void recordsAndSignsAnObservedDecisionWhenThereIsOne() throws Exception {
+        ObservedDecision wouldDeny = new ObservedDecision(
+                Decision.Type.DENY, EvaluationResult.Basis.POLICY_MATCHED, "no-big-transfers", "Too much");
+
+        Receipt receipt =
+                chain().append(transfer(), needsApproval(), ApprovalOutcome.APPROVED, "bob", List.of(), wouldDeny);
+
+        assertThat(receipt.observed()).isEqualTo(wouldDeny);
+        assertThat(receipt.hash()).isNotEqualTo(APPROVED_TRANSFER.hash());
+        assertThat(ReceiptBody.of(receipt).canonicalJson())
+                .contains("\"observed\":{\"basis\":\"POLICY_MATCHED\",\"decision\":\"DENY\","
+                        + "\"policy\":\"no-big-transfers\",\"reason\":\"Too much\"}");
+        assertThat(ReceiptVerifier.fromX509Base64(PUBLIC_KEY).verify(List.of(receipt)))
+                .isEqualTo(new VerificationResult.Valid(1));
+    }
+
+    @Test
+    void detectsAnObservedDecisionRemovedFromAStoredReceipt() throws Exception {
+        Receipt observed = chain().append(
+                        transfer(),
+                        EvaluationResult.defaultDecision(Decision.allow()),
+                        null,
+                        null,
+                        List.of(),
+                        new ObservedDecision(
+                                Decision.Type.DENY, EvaluationResult.Basis.DEFAULT_DECISION, null, "No policy"));
+        // Dropping the field makes a call that monitor mode let through look like one no policy cared about.
+        Receipt stripped = new Receipt(
+                observed.streamId(),
+                observed.sequence(),
+                observed.invocationId(),
+                observed.tool(),
+                observed.argsHmac(),
+                observed.decision(),
+                observed.reason(),
+                observed.basis(),
+                observed.matchedPolicies(),
+                observed.redactions(),
+                observed.approval(),
+                observed.approver(),
+                observed.principal(),
+                observed.conversationId(),
+                observed.timestamp(),
+                observed.previousHash(),
+                observed.hash(),
+                observed.signature());
+
+        assertThat(ReceiptVerifier.fromX509Base64(PUBLIC_KEY).verify(List.of(stripped)))
+                .isEqualTo(new Invalid(0, 1, Problem.HASH_MISMATCH));
+    }
+
+    @Test
+    void neverRecordsAnObservedDecisionThatMatchesTheEnforcedOne() throws Exception {
+        ReceiptChain chain = chain();
+
+        assertThatThrownBy(() -> chain.append(
+                        transfer(),
+                        needsApproval(),
+                        ApprovalOutcome.APPROVED,
+                        "bob",
+                        List.of(),
+                        ObservedDecision.of(needsApproval())))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

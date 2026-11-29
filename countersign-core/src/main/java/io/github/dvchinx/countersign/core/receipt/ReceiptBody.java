@@ -9,6 +9,7 @@ import io.github.dvchinx.countersign.core.model.JsonNumber;
 import io.github.dvchinx.countersign.core.model.JsonObject;
 import io.github.dvchinx.countersign.core.model.JsonString;
 import io.github.dvchinx.countersign.core.model.JsonValue;
+import io.github.dvchinx.countersign.core.model.ObservedDecision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -24,7 +25,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Format rule since 0.1.0 (ADR 0015): a field added after 0.1.0 is left out of the hashed JSON when it is empty.
  * A receipt that does not use a new field therefore hashes exactly as it did in 0.1.0, and every 0.1.0 receipt keeps
- * verifying with no version field. Fields that existed in 0.1.0 keep their rule: {@code null} is written, not omitted.
+ * verifying with no version field. {@code redactions} (0.2.0) and {@code observed} (ADR 0016) follow this rule. Fields that existed in 0.1.0 keep their rule: {@code null} is written, not omitted.
  */
 record ReceiptBody(
         String streamId,
@@ -37,6 +38,7 @@ record ReceiptBody(
         EvaluationResult.Basis basis,
         List<String> matchedPolicies,
         List<String> redactions,
+        @Nullable ObservedDecision observed,
         @Nullable ApprovalOutcome approval,
         @Nullable String approver,
         @Nullable String principal,
@@ -60,6 +62,7 @@ record ReceiptBody(
                 receipt.basis(),
                 receipt.matchedPolicies(),
                 receipt.redactions(),
+                receipt.observed(),
                 receipt.approval(),
                 receipt.approver(),
                 receipt.principal(),
@@ -90,6 +93,16 @@ record ReceiptBody(
         if (!redactions.isEmpty()) {
             json.put("redactions", strings(redactions));
         }
+        if (observed != null) {
+            json.put(
+                    "observed",
+                    JsonObject.builder()
+                            .put("decision", observed.decision().name())
+                            .put("basis", observed.basis().name())
+                            .put("policy", nullable(observed.policyId()))
+                            .put("reason", nullable(observed.reason()))
+                            .build());
+        }
         return CanonicalJson.write(json.build());
     }
 
@@ -110,6 +123,7 @@ record ReceiptBody(
                 basis,
                 matchedPolicies,
                 redactions,
+                observed,
                 approval,
                 approver,
                 principal,

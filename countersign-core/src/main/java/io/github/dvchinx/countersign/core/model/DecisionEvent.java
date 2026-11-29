@@ -27,6 +27,8 @@ import org.jspecify.annotations.Nullable;
  * @param auditFailed whether storing the receipt in the audit sink failed
  * @param redactions the redaction rules that apply to the call, in the order they are applied; empty when none
  *     applies or the call does not run
+ * @param observed what enforcing every policy would have decided, when it differs from {@link #decision()};
+ *     otherwise {@code null} (ADR 0016)
  */
 public record DecisionEvent(
         String tool,
@@ -38,7 +40,8 @@ public record DecisionEvent(
         Duration evaluationTime,
         @Nullable Receipt receipt,
         boolean auditFailed,
-        List<Redaction> redactions) {
+        List<Redaction> redactions,
+        @Nullable ObservedDecision observed) {
 
     /**
      * Creates an event.
@@ -64,6 +67,47 @@ public record DecisionEvent(
         if (!proceeds && !redactions.isEmpty()) {
             throw new IllegalArgumentException("redactions apply only to a call that runs");
         }
+    }
+
+    /**
+     * Creates an event with no observed decision, as 0.2.0 did.
+     *
+     * @param tool the tool's name
+     * @param decision what the policies decided
+     * @param basis why the decision was reached
+     * @param policyId the policy that decided, or {@code null}
+     * @param approval what happened to the approval, or {@code null}
+     * @param proceeds whether the tool runs
+     * @param evaluationTime time spent evaluating policies
+     * @param receipt the receipt recorded for the call, or {@code null}
+     * @param auditFailed whether storing the receipt in the audit sink failed
+     * @param redactions the redaction rules that apply to the call
+     * @throws IllegalArgumentException if the call proceeds without a receipt, an audit failure is reported without
+     *     a receipt, the evaluation time is negative, or redactions are reported for a call that does not run
+     */
+    public DecisionEvent(
+            String tool,
+            Decision.Type decision,
+            EvaluationResult.Basis basis,
+            @Nullable String policyId,
+            @Nullable ApprovalOutcome approval,
+            boolean proceeds,
+            Duration evaluationTime,
+            @Nullable Receipt receipt,
+            boolean auditFailed,
+            List<Redaction> redactions) {
+        this(
+                tool,
+                decision,
+                basis,
+                policyId,
+                approval,
+                proceeds,
+                evaluationTime,
+                receipt,
+                auditFailed,
+                redactions,
+                null);
     }
 
     /**

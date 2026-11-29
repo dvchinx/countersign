@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.dvchinx.countersign.core.model.ApprovalOutcome;
 import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.EvaluationResult;
+import io.github.dvchinx.countersign.core.model.ObservedDecision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.receipt.VerificationResult.Invalid;
 import io.github.dvchinx.countersign.core.receipt.VerificationResult.Problem;
@@ -60,6 +61,28 @@ class ReceiptVerifierTest {
 
         assertThat(result).isInstanceOf(Invalid.class);
         assertThat(((Invalid) result).index()).isEqualTo(1);
+    }
+
+    @Test
+    void acceptsAStreamWithObservedDecisionsAndDetectsAnEditToOne() {
+        ReceiptChain chain = newChain();
+        ObservedDecision wouldDeny = new ObservedDecision(
+                Decision.Type.DENY, EvaluationResult.Basis.POLICY_MATCHED, "no-big-transfers", "Too much");
+        List<Receipt> receipts = new ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            receipts.add(chain.append(
+                    transfer("inv-" + i, i * 1000L),
+                    EvaluationResult.defaultDecision(Decision.allow()),
+                    null,
+                    null,
+                    List.of(),
+                    wouldDeny));
+        }
+        assertThat(verifier().verify(receipts)).isEqualTo(new VerificationResult.Valid(3));
+
+        receipts.set(1, tamper(receipts.get(1), "observed"));
+
+        assertThat(verifier().verify(receipts)).isEqualTo(new Invalid(1, 2, Problem.HASH_MISMATCH));
     }
 
     @Test
@@ -142,8 +165,18 @@ class ReceiptVerifierTest {
 
     private static Receipt tamper(Receipt receipt, String field) {
         Object value = read(receipt, field);
+        if (value == null && field.equals("observed")) {
+            // Adding an observed decision to a receipt that had none must be detected too (ADR 0016).
+            return with(
+                    receipt,
+                    field,
+                    new ObservedDecision(Decision.Type.DENY, EvaluationResult.Basis.DEFAULT_DECISION, null, "x"));
+        }
         Object changed = switch (value) {
             case null -> "x";
+            case ObservedDecision observed ->
+                new ObservedDecision(
+                        observed.decision(), observed.basis(), observed.policyId(), observed.reason() + "x");
             case String s -> s + "x";
             case Long l -> l + 1;
             case Instant instant -> instant.plusMillis(1);

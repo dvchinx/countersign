@@ -98,7 +98,8 @@ Agent (ChatClient) ──► GuardedToolCallback.call(input, ctx)               
                           ├─ 1. Parse input strictly, build ToolInvocation (tool name, args, principal,
                           │     conversation id). Unreadable input → refused and recorded.
                           └─ ToolCallGuard.check(invocation) ──► Verdict           (countersign-core)
-                               ├─ 2. PolicyEngine.evaluate(invocation) ──► EvaluationResult
+                               ├─ 2. PolicyEngine.assess(invocation) ──► enforced EvaluationResult,
+                               │     plus the observed one when a monitored policy differs (ADR 0016)
                                ├─ 3. Not denied: find every matching redaction rule and run the ARGS
                                │     redactors (before approval, so nobody approves a call that is refused
                                │     anyway); a rule that throws → refuse and record as EVALUATION_FAILED
@@ -122,13 +123,16 @@ Agent (ChatClient) ──► GuardedToolCallback.call(input, ctx)               
 - `ToolInvocation` (record): tool name, arguments (as a JSON tree), principal, conversation id, timestamp.
 - `Decision` (sealed interface): `Allow`, `Deny(reason)`, `RequireApproval(reason)`. Redaction is not a
   decision: it is an obligation on calls that run (ADR 0015).
-- `Policy`: id, target tools (glob), condition, decision, priority.
+- `Policy`: id, target tools (glob), condition, decision, priority, mode (`ENFORCE`, `MONITOR`, or unset to use the
+  engine's `countersign.mode`; ADR 0016). Mandatory policies (`@RequiresApproval`) are always enforced.
 - `RedactionRule`: id, target tools (glob), condition, target (args / result / both), redactors. Every
   matching rule applies; order between rules and policies cannot drop one (ADR 0015).
 - `PolicyEngine`: evaluates policies in priority order; first match wins; if nothing matches,
-  applies the configured default (`deny` by default).
+  applies the configured default (`deny` by default). `assess` returns the enforced result (monitored policies
+  skipped; default `allow` in monitor mode) and, when it differs, the observed one (every policy enforced).
 - `Receipt` (record): invocation id, tool, args HMAC-SHA256 (ADR 0004), decision, matched policy ids, redaction
-  rule ids (ADR 0015), approval outcome and approver (ADR 0008), timestamp, `previousHash`, `hash`, `signature`.
+  rule ids (ADR 0015), observed decision (ADR 0016), approval outcome and approver (ADR 0008), timestamp,
+  `previousHash`, `hash`, `signature`.
   Fields added after 0.1.0 are left out of the hashed JSON when empty, so 0.1.0 receipts keep verifying.
 
 ### Integration points (spring-ai module)
@@ -174,7 +178,9 @@ references, no bean access, no method invocation on arbitrary types)**. Never us
 ## Design principles (non-negotiable)
 
 1. **Fail closed.** Any error in policy evaluation, approval, signing, or audit results in DENY,
-   never in silently executing the tool. Make this behavior explicit and tested.
+   never in silently executing the tool. Make this behavior explicit and tested. The one exception is a policy in
+   monitor mode (ADR 0016): if its condition throws, the failure is recorded in the receipt's `observed`, logged and
+   counted, and the call runs, because a monitored policy never decides. Every other failure refuses in both modes.
 2. **Deterministic decisions.** No LLM calls in the decision path in the MVP. Same input,
    same policies → same decision.
 3. **Never log or persist raw arguments by default.** Receipts store a keyed hash (HMAC-SHA256) of the arguments.
@@ -215,6 +221,7 @@ Integration tests that need PostgreSQL use Testcontainers; Docker must be runnin
 - Logging: SLF4J, structured where possible, never include argument values or secrets.
 - Metrics: `countersign.decisions` (tags: `tool`, `decision`, `policy`, `basis`, `outcome`, `approval`),
   `countersign.evaluation` (timer, tag `tool`), `countersign.redactions` (counter, tags `tool`, `rule`, `target`),
+  `countersign.monitored` (counter, tags `tool`, `decision`, `policy`, `basis` of the observed decision),
   `countersign.audit.failures` (counter, tags `tool`, `stage`: `receipt`, `sink` or `redaction`).
   They are published by a `DecisionListener` (ADR 0011); tag values must stay bounded.
 
@@ -311,4 +318,6 @@ non-Spring frameworks, A2A protocol, multi-tenant policy management, remote poli
 - **Redaction**: an obligation that changes the arguments or result of a call that runs; every matching
   redaction rule applies, whatever decided access (ADR 0015).
 - **Receipt**: signed, hash-chained record of one decision; the unit of audit.
+- **Monitor mode**: a policy (or the default decision) that is evaluated and recorded but never blocks a call; what
+  enforcing it would have decided is the receipt's `observed` field (ADR 0016).
 - **Approval gateway**: port that asks a human (or system) to approve a pending invocation.

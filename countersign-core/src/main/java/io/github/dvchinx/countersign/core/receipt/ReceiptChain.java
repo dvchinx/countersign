@@ -3,6 +3,7 @@ package io.github.dvchinx.countersign.core.receipt;
 import io.github.dvchinx.countersign.core.model.ApprovalOutcome;
 import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.EvaluationResult;
+import io.github.dvchinx.countersign.core.model.ObservedDecision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.model.ToolInvocation;
 import io.github.dvchinx.countersign.core.spi.ReceiptSigner;
@@ -144,6 +145,32 @@ public final class ReceiptChain {
             @Nullable ApprovalOutcome approval,
             @Nullable String approver,
             List<String> redactions) {
+        return append(invocation, result, approval, approver, redactions, null);
+    }
+
+    /**
+     * Creates, signs and links the receipt for an invocation, with what enforcing every policy would have decided.
+     *
+     * @param invocation the invocation that was evaluated
+     * @param result what the policy engine enforced
+     * @param approval what happened to the approval; only for a {@link Decision.RequireApproval} decision
+     * @param approver who approved or rejected the call; only when somebody answered
+     * @param redactions the ids of the redaction rules that apply, in the order they are applied; only for a call
+     *     that runs (allowed, or approved)
+     * @param observed what enforcing every policy would have decided, or {@code null} when it is the same as
+     *     {@code result} (ADR 0016)
+     * @return the signed receipt
+     * @throws IllegalArgumentException if the approval fields do not fit the decision, redactions are given for a
+     *     call that does not run, or {@code observed} is the same as {@code result}
+     * @throws ReceiptException if hashing or signing fails; the chain does not advance and the call must be denied
+     */
+    public Receipt append(
+            ToolInvocation invocation,
+            EvaluationResult result,
+            @Nullable ApprovalOutcome approval,
+            @Nullable String approver,
+            List<String> redactions,
+            @Nullable ObservedDecision observed) {
         Objects.requireNonNull(invocation, "invocation");
         Objects.requireNonNull(result, "result");
         List<String> applied = List.copyOf(redactions);
@@ -157,6 +184,9 @@ public final class ReceiptChain {
         boolean answered = approval == ApprovalOutcome.APPROVED || approval == ApprovalOutcome.REJECTED;
         if (answered != (approver != null)) {
             throw new IllegalArgumentException("approver is recorded exactly when somebody approved or rejected");
+        }
+        if (observed != null && observed.equals(ObservedDecision.of(result))) {
+            throw new IllegalArgumentException("observed is recorded only when it differs from the enforced result");
         }
         String argsHmac = argumentsHmac.hex(invocation.arguments());
         List<String> matchedPolicies = result.policyId() == null ? List.of() : List.of(result.policyId());
@@ -174,6 +204,7 @@ public final class ReceiptChain {
                     result.basis(),
                     matchedPolicies,
                     applied,
+                    observed,
                     approval,
                     approver,
                     invocation.principal(),
