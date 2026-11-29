@@ -423,3 +423,7 @@ Si Countersign te parece útil, una ⭐ ayuda a que otros equipos de Spring lo e
 ## Licencia
 
 Apache License 2.0. Consulta [`LICENSE`](LICENSE).
+
+## Aparece en
+
+[![M8ven Score](https://m8ven.ai/badge/mcp/dvchinx-countersign-n4j2qg?v=6c8dc3ab295f2ae9edb9cb1ece099b09)](https://m8ven.ai/mcp/dvchinx-countersign-n4j2qg?s=readme)
