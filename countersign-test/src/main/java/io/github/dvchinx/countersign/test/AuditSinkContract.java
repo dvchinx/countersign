@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.dvchinx.countersign.core.model.ApprovalOutcome;
 import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.EvaluationResult;
+import io.github.dvchinx.countersign.core.model.ObservedDecision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.receipt.ReceiptChain;
 import io.github.dvchinx.countersign.core.receipt.VerificationResult;
@@ -26,7 +27,8 @@ import org.junit.jupiter.api.Test;
  * The tests every {@link AuditSink} must pass. Passing them is the bar for merging a new sink.
  *
  * <p>Extend this class in your sink's test suite and implement {@link #sink()} and {@link #storedStream(String)}. The
- * contract checks that a stored stream reads back unchanged, field for field (redactions included), in sequence
+ * contract checks that a stored stream reads back unchanged, field for field (redactions and observed decisions
+ * included), in sequence
  * order, and still verifies with {@code ReceiptVerifier}, including when receipts arrive out of order from concurrent
  * calls.
  *
@@ -94,6 +96,35 @@ public abstract class AuditSinkContract {
 
         assertThat(storedStream(chain.streamId())).containsExactly(receipt);
         assertThat(verifier().verify(storedStream(chain.streamId()))).isEqualTo(new VerificationResult.Valid(1));
+    }
+
+    @Test
+    void storesTheObservedDecisionOfAReceipt() {
+        ReceiptChain chain = newChain();
+        Receipt receipt = chain.append(
+                invocation("payments.transfer", "alice", "c1"),
+                EvaluationResult.defaultDecision(Decision.allow()),
+                null,
+                null,
+                List.of(),
+                new ObservedDecision(
+                        Decision.Type.REQUIRE_APPROVAL,
+                        EvaluationResult.Basis.POLICY_MATCHED,
+                        "transfers-need-approval",
+                        "Moves real money"));
+        Receipt failed = chain.append(
+                invocation("payments.transfer", "alice", "c1"),
+                EvaluationResult.defaultDecision(Decision.allow()),
+                null,
+                null,
+                List.of(),
+                ObservedDecision.of(EvaluationResult.failed("broken-limit")));
+
+        sink().append(receipt);
+        sink().append(failed);
+
+        assertThat(storedStream(chain.streamId())).containsExactly(receipt, failed);
+        assertThat(verifier().verify(storedStream(chain.streamId()))).isEqualTo(new VerificationResult.Valid(2));
     }
 
     @Test

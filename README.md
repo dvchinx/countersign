@@ -128,6 +128,9 @@ content filter, not instead of one.
 ## Features
 
 - **Three decisions:** `ALLOW`, `DENY`, `REQUIRE_APPROVAL`.
+- **Monitor mode:** roll out in production without blocking anything. Policies are evaluated and recorded, and you
+  see what they would have blocked before you turn them on, one at a time
+  ([ADR 0016](docs/adr/0016-monitor-mode.md)).
 - **Redaction:** mask card numbers, emails or any field in a tool's result before it reaches the model, or in its
   arguments before they reach the tool. Every matching rule applies, even to approved calls
   ([ADR 0015](docs/adr/0015-redaction.md)).
@@ -141,8 +144,8 @@ content filter, not instead of one.
   `java.security`, plus a verification utility that detects any edited or deleted receipt.
 - **Privacy by default:** receipts store a keyed hash (HMAC) of the arguments, so values cannot be recovered by guessing. Raw values are never stored.
 - **Audit sinks:** in-memory and PostgreSQL (append-only) out of the box.
-- **Observability:** `countersign.decisions`, `countersign.evaluation`, `countersign.redactions` and
-  `countersign.audit.failures` via Micrometer,
+- **Observability:** `countersign.decisions`, `countersign.evaluation`, `countersign.redactions`,
+  `countersign.monitored` and `countersign.audit.failures` via Micrometer,
   and the decision and receipt id on each tool call's trace span.
 - **Test helpers:** `countersign-test` lets you assert in your own tests that your agent was blocked.
 
@@ -179,12 +182,14 @@ All properties live under `countersign.*`. Only `policies` is needed to get star
 | `countersign.enabled` | `true` | `false` turns Countersign off; startup logs a warning that tools are not guarded. |
 | `countersign.default-decision` | `deny` | Decision when no policy matches: `deny`, `allow` or `require-approval`. Anything but `deny` is logged as a warning. |
 | `countersign.default-reason` | `No policy allows this call` | Reason the model gets when the default decision refuses a call. |
+| `countersign.mode` | `enforce` | `monitor` evaluates and records policies without blocking calls; see "Rolling out with monitor mode". |
 | `countersign.policies[n].id` | | Unique id, recorded in receipts. |
 | `countersign.policies[n].tools` | | Tool name globs: `db_*`, `payments_transfer`. |
 | `countersign.policies[n].when` | always | Sandboxed SpEL over `#args`, `#tool`, `#principal`, `#conversationId`. |
 | `countersign.policies[n].decision` | | `allow`, `deny` or `require-approval`. |
 | `countersign.policies[n].reason` | generic | Shown to the model (deny) or the approver (require-approval). |
 | `countersign.policies[n].priority` | `0` | Lower runs first; ties keep the order listed. |
+| `countersign.policies[n].mode` | `countersign.mode` | `enforce` or `monitor`, for this policy only. |
 | `countersign.redactors.<name>.pattern` | | Regular expression replaced in string values, and in numbers whose digits match. |
 | `countersign.redactors.<name>.fields` | | Keys whose values are replaced, at any depth, ignoring case. Set `pattern` or `fields`. |
 | `countersign.redactors.<name>.replacement` | `[REDACTED]` | Literal replacement text. |
@@ -204,6 +209,36 @@ All properties live under `countersign.*`. Only `policies` is needed to get star
 
 A broken policy or redaction rule (missing tool, bad SpEL, duplicate id, unknown redactor, invalid pattern) stops the
 application at startup with a message that names the property. A typo never leaves a tool silently unguarded.
+
+**Rolling out with monitor mode.** A wrong policy in production blocks real users, and the default `deny` blocks every
+tool you forgot to cover. In monitor mode, Countersign evaluates and records every call but blocks nothing: a
+monitored `deny` lets the call run, and a monitored `require-approval` asks nobody. Each receipt keeps what really
+happened in `decision`, and adds what enforcing every policy would have decided in `observed`.
+
+```yaml
+countersign:
+  mode: monitor                     # evaluate and record, block nothing
+  policies:
+    - id: no-destructive-sql
+      tools: ["db_*"]
+      when: "#args['query'] matches '(?i).*\\b(drop|truncate|delete)\\b.*'"
+      decision: deny
+      mode: enforce                 # already trusted: blocks even in monitor mode
+    - id: transfers-need-approval
+      tools: ["payments_transfer"]
+      when: "#args['amount'] > 1000"
+      decision: require-approval    # only recorded: nobody is asked
+```
+
+Watch `countersign.monitored`: it counts, by tool and policy, the calls that would have been decided otherwise. When
+it shows only what you expect, set `mode: enforce` on each policy, then remove `countersign.mode`. The reverse works
+too: under the default `enforce`, `mode: monitor` on a new policy tries it out without risk.
+
+Monitor mode only relaxes what monitored policies decide. `@RequiresApproval` is always enforced, because it is a
+rule in your code. A monitored policy whose condition throws is recorded as `EVALUATION_FAILED` in `observed` and the
+call runs; every other failure (unreadable arguments, a principal that cannot be resolved, a failed redaction, a
+receipt that cannot be signed, strict auditing) still refuses the call. Startup warns, every time, which policies are
+only monitored.
 
 **Tool names.** OpenAI and Anthropic only accept tool names made of letters, digits, `_` and `-` (up to 64
 characters), so name a tool `payments_transfer`, not `payments.transfer`. Countersign accepts any name, including the
@@ -259,10 +294,12 @@ way, and `Policy` beans are added to the configured policies.
 | `countersign.decisions` | `tool`, `decision`, `policy`, `basis`, `outcome`, `approval` | Alert on `outcome=refuse`; see approvals that time out. |
 | `countersign.evaluation` | `tool` | Watch policy evaluation time (waiting for a human is not included). |
 | `countersign.redactions` | `tool`, `rule`, `target` | See which redaction rules apply to which tools. |
+| `countersign.monitored` | `tool`, `decision`, `policy`, `basis` | In monitor mode, see what monitored policies would have blocked or sent for approval. |
 | `countersign.audit.failures` | `tool`, `stage` | Catch receipts that were not signed (`receipt`) or not stored (`sink`), and results withheld because they could not be redacted (`redaction`). |
 
 Traces show `countersign.decision`, `countersign.outcome`, `countersign.policy` and `countersign.receipt` on Spring
-AI's `spring.ai.tool` span. To react to decisions yourself, define a `DecisionListener` bean: it gets every decision,
+AI's `spring.ai.tool` span, plus `countersign.observed.decision` and `countersign.observed.policy` when a monitored
+policy would have decided otherwise. To react to decisions yourself, define a `DecisionListener` bean: it gets every decision,
 without the arguments.
 
 **`@RequiresApproval` in code.** The rule lives next to the tool it protects, so no configuration change can drop it.

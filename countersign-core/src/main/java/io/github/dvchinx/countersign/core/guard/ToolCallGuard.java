@@ -7,6 +7,7 @@ import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.DecisionEvent;
 import io.github.dvchinx.countersign.core.model.EvaluationResult;
 import io.github.dvchinx.countersign.core.model.JsonObject;
+import io.github.dvchinx.countersign.core.model.ObservedDecision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.model.Redaction;
 import io.github.dvchinx.countersign.core.model.ToolInvocation;
@@ -69,6 +70,11 @@ import org.jspecify.annotations.Nullable;
  * that apply; {@link Verdict.Proceed#resultRedaction()} carries what the adapter must redact from the result. If that
  * fails, the result is withheld, the failure is logged, and every listener's
  * {@link DecisionListener#onResultWithheld} is called.
+ *
+ * <p>In monitor mode (ADR 0016), the guard acts on the result the {@link PolicyEngine} enforces, exactly as above,
+ * and records what enforcing every policy would have decided in the receipt's {@link Receipt#observed()} and the
+ * listeners' {@link DecisionEvent#observed()}. A monitored {@code require-approval} asks no one, and a monitored policy
+ * that throws does not refuse the call. Every other failure in the list above refuses the call in both modes.
  *
  * <p>When the invocation carries no principal and a {@link PrincipalResolver} is set, the guard asks it who the call
  * acts for, and evaluates and records the invocation with that principal. A principal the adapter passed explicitly
@@ -171,7 +177,9 @@ public final class ToolCallGuard {
             return new Verdict.Refuse(Decision.Type.DENY, PRINCIPAL_FAILED, null);
         }
         long start = System.nanoTime();
-        EvaluationResult result = engine.evaluate(invocation);
+        PolicyEngine.Assessment assessment = engine.assess(invocation);
+        EvaluationResult result = assessment.enforced();
+        EvaluationResult observed = assessment.observed();
         Redactions redactions = Redactions.NONE;
         if (!(result.decision() instanceof Decision.Deny)) {
             // Before approval: nobody should be asked to approve a call that is refused anyway.
@@ -179,6 +187,10 @@ public final class ToolCallGuard {
             if (redactions.failedRuleId() != null) {
                 result = EvaluationResult.failed(redactions.failedRuleId());
                 redactions = Redactions.NONE;
+                // Enforcing every policy would have failed the same way, unless it denied before redaction.
+                if (observed != null && !(observed.decision() instanceof Decision.Deny)) {
+                    observed = null;
+                }
             }
         }
         Duration evaluationTime = Duration.ofNanos(System.nanoTime() - start);
@@ -188,9 +200,10 @@ public final class ToolCallGuard {
                     result,
                     askForApproval(invocation, result.policyId(), approval.reason()),
                     redactions,
-                    evaluationTime);
+                    evaluationTime,
+                    observed);
         }
-        return decide(invocation, result, null, redactions, evaluationTime);
+        return decide(invocation, result, null, redactions, evaluationTime, observed);
     }
 
     /**
@@ -301,7 +314,7 @@ public final class ToolCallGuard {
         }
         ToolInvocation invocation =
                 new ToolInvocation(invocationId, toolName, JsonObject.empty(), principal, conversationId, timestamp);
-        return decide(invocation, EvaluationResult.invalidArguments(), null, Redactions.NONE, Duration.ZERO);
+        return decide(invocation, EvaluationResult.invalidArguments(), null, Redactions.NONE, Duration.ZERO, null);
     }
 
     /** Returns the invocation with the resolver's principal when it has none of its own. */
@@ -408,7 +421,9 @@ public final class ToolCallGuard {
             EvaluationResult result,
             @Nullable Approval approval,
             Redactions redactions,
-            Duration evaluationTime) {
+            Duration evaluationTime,
+            @Nullable EvaluationResult observedResult) {
+        ObservedDecision observed = observedResult == null ? null : ObservedDecision.of(observedResult);
         boolean runs = switch (result.decision()) {
             case Decision.Allow allow -> true;
             case Decision.Deny deny -> false;
@@ -424,7 +439,8 @@ public final class ToolCallGuard {
                     result,
                     approval == null ? null : approval.outcome(),
                     approval == null ? null : approval.approver(),
-                    applied.stream().map(RedactionRule::id).toList());
+                    applied.stream().map(RedactionRule::id).toList(),
+                    observed);
         } catch (RuntimeException e) {
             LOG.log(
                     System.Logger.Level.ERROR,
@@ -439,6 +455,7 @@ public final class ToolCallGuard {
                     evaluationTime,
                     false,
                     List.of(),
+                    observed,
                     new Verdict.Refuse(result.decision().type(), RECEIPT_FAILED, null));
         }
 
@@ -464,6 +481,7 @@ public final class ToolCallGuard {
                         evaluationTime,
                         true,
                         List.of(),
+                        observed,
                         new Verdict.Refuse(result.decision().type(), AUDIT_FAILED, receipt));
             }
         }
@@ -480,7 +498,7 @@ public final class ToolCallGuard {
                                 Objects.requireNonNull(approval).message(),
                                 receipt);
         };
-        return publish(invocation, result, approval, evaluationTime, auditFailed, applied, verdict);
+        return publish(invocation, result, approval, evaluationTime, auditFailed, applied, observed, verdict);
     }
 
     /** What the adapter must redact from the result: the rules among those that apply which target it. */
@@ -529,6 +547,7 @@ public final class ToolCallGuard {
             Duration evaluationTime,
             boolean auditFailed,
             List<RedactionRule> applied,
+            @Nullable ObservedDecision observed,
             Verdict verdict) {
         if (listeners.isEmpty()) {
             return verdict;
@@ -547,7 +566,8 @@ public final class ToolCallGuard {
                     case Verdict.Refuse refuse -> refuse.receipt();
                 },
                 auditFailed,
-                proceeds ? applied.stream().map(RedactionRule::redaction).toList() : List.of());
+                proceeds ? applied.stream().map(RedactionRule::redaction).toList() : List.of(),
+                observed);
         for (DecisionListener listener : listeners) {
             try {
                 listener.onDecision(event);

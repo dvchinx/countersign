@@ -12,6 +12,7 @@ import io.github.dvchinx.countersign.core.guard.Verdict;
 import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.EvaluationResult;
 import io.github.dvchinx.countersign.core.model.JsonObject;
+import io.github.dvchinx.countersign.core.model.ObservedDecision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.model.ToolInvocation;
 import io.github.dvchinx.countersign.core.policy.Policy;
@@ -267,6 +268,100 @@ class JdbcAuditSinkTest {
         assertThat(stored).containsExactly(before, after);
         assertThat(stored.getLast().redactions()).containsExactly("no-cards");
         assertThat(verifier().verify(stored)).isEqualTo(new VerificationResult.Valid(2));
+    }
+
+    @Test
+    void upgradesATableCreatedBy020AndKeepsItsReceiptsVerifiable() throws Exception {
+        DataSource old = TestDatabase.freshSchema();
+        JdbcTemplate oldSql = new JdbcTemplate(old);
+        try (InputStream script = getClass().getClassLoader().getResourceAsStream("schema-postgresql-0.2.0.sql")) {
+            oldSql.execute(new String(script.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        ReceiptChain chain = newChain();
+        Receipt before = chain.append(
+                invocation("crm_find_customer", "alice", "c1"), allow("crm-reads"), null, null, List.of("no-cards"));
+        // Written by a 0.2.0 sink, before the observed columns existed.
+        new JdbcAuditSinkAt020(old).append(before);
+
+        JdbcAuditSink.createSchema(old);
+        JdbcAuditSink upgraded = new JdbcAuditSink(old);
+        Receipt after = chain.append(
+                invocation("payments.transfer", "alice", "c1"),
+                EvaluationResult.defaultDecision(Decision.allow()),
+                null,
+                null,
+                List.of(),
+                new ObservedDecision(
+                        Decision.Type.DENY,
+                        EvaluationResult.Basis.DEFAULT_DECISION,
+                        null,
+                        "No policy allows this call"));
+        upgraded.append(after);
+
+        List<Receipt> stored = upgraded.stream(chain.streamId());
+        assertThat(stored).containsExactly(before, after);
+        assertThat(stored.getFirst().observed()).isNull();
+        assertThat(verifier().verify(stored)).isEqualTo(new VerificationResult.Valid(2));
+    }
+
+    /** The insert 0.2.0 ran, with no observed columns. */
+    private record JdbcAuditSinkAt020(DataSource dataSource) {
+
+        void append(Receipt receipt) {
+            new JdbcTemplate(dataSource)
+                    .update(
+                            "INSERT INTO countersign_receipt (stream_id, sequence_number, invocation_id, tool,"
+                                    + " args_hmac, decision, reason, basis, matched_policies, approval, approver,"
+                                    + " principal, conversation_id, created_at, previous_hash, hash, signature,"
+                                    + " redactions)"
+                                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::text[], ?, ?, ?, ?, ?, ?, ?, ?, ?::text[])",
+                            receipt.streamId(),
+                            receipt.sequence(),
+                            receipt.invocationId(),
+                            receipt.tool(),
+                            receipt.argsHmac(),
+                            receipt.decision().name(),
+                            receipt.reason(),
+                            receipt.basis().name(),
+                            "{" + String.join(",", receipt.matchedPolicies()) + "}",
+                            null,
+                            null,
+                            receipt.principal(),
+                            receipt.conversationId(),
+                            OffsetDateTime.ofInstant(receipt.timestamp(), ZoneOffset.UTC),
+                            receipt.previousHash(),
+                            receipt.hash(),
+                            receipt.signature(),
+                            "{" + String.join(",", receipt.redactions()) + "}");
+        }
+    }
+
+    @Test
+    void storesTheObservedDecisionInItsOwnColumns() {
+        ReceiptChain chain = newChain();
+        Receipt receipt = chain.append(
+                invocation("payments.transfer", "alice", "c1"),
+                EvaluationResult.defaultDecision(Decision.allow()),
+                null,
+                null,
+                List.of(),
+                new ObservedDecision(
+                        Decision.Type.REQUIRE_APPROVAL,
+                        EvaluationResult.Basis.POLICY_MATCHED,
+                        "transfers-need-approval",
+                        "Moves real money"));
+
+        sink.append(receipt);
+
+        assertThat(sql.queryForMap(
+                        "SELECT observed_decision, observed_basis, observed_policy, observed_reason"
+                                + " FROM countersign_receipt WHERE stream_id = ?",
+                        chain.streamId()))
+                .containsEntry("observed_decision", "REQUIRE_APPROVAL")
+                .containsEntry("observed_basis", "POLICY_MATCHED")
+                .containsEntry("observed_policy", "transfers-need-approval")
+                .containsEntry("observed_reason", "Moves real money");
+        assertThat(sink.stream(chain.streamId())).containsExactly(receipt);
     }
 
     @Test

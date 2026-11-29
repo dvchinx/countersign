@@ -1,6 +1,7 @@
 package io.github.dvchinx.countersign.springai.micrometer;
 
 import io.github.dvchinx.countersign.core.model.DecisionEvent;
+import io.github.dvchinx.countersign.core.model.ObservedDecision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.spi.DecisionListener;
 import io.micrometer.observation.Observation;
@@ -15,7 +16,8 @@ import org.springframework.ai.tool.observation.ToolCallingObservationContext;
  * <p>Spring AI's {@code ToolCallingManager} runs every tool inside a {@code spring.ai.tool} observation, and the guard
  * decides on that same thread. This listener finds that observation and adds {@code countersign.decision},
  * {@code countersign.outcome}, {@code countersign.policy} and {@code countersign.receipt} (stream id and sequence) as
- * high-cardinality key values: they reach traces but never change the tags of Spring AI's own metrics. If the current
+ * high-cardinality key values, plus {@code countersign.observed.decision} and {@code countersign.observed.policy} when a
+ * monitored policy or default decision would have decided otherwise (ADR 0016): they reach traces but never change the tags of Spring AI's own metrics. If the current
  * observation is not the call of the same tool, for example because the tool was called outside Spring AI's tool
  * loop, nothing is added. Thread-safe.
  */
@@ -48,5 +50,13 @@ public final class ObservationDecisionListener implements DecisionListener {
                 .highCardinalityKeyValue(
                         "countersign.receipt",
                         receipt == null ? "none" : receipt.streamId() + "#" + receipt.sequence());
+        ObservedDecision observed = event.observed();
+        if (observed != null) {
+            observation
+                    .highCardinalityKeyValue(
+                            "countersign.observed.decision", MicrometerDecisionListener.tag(observed.decision()))
+                    .highCardinalityKeyValue(
+                            "countersign.observed.policy", observed.policyId() == null ? "none" : observed.policyId());
+        }
     }
 }

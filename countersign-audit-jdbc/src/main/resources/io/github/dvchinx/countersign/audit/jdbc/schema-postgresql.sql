@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS countersign_receipt (
     hash             text        NOT NULL,
     signature        text        NOT NULL,
     redactions       text[]      NOT NULL DEFAULT '{}',
+    observed_decision text,
+    observed_basis    text,
+    observed_policy   text,
+    observed_reason   text,
     PRIMARY KEY (stream_id, sequence_number)
 );
 
@@ -32,6 +36,16 @@ CREATE TABLE IF NOT EXISTS countersign_receipt (
 -- here; rows written before it read back with no redactions and keep verifying. If you manage the schema with Flyway
 -- or Liquibase, add this statement as a migration before upgrading.
 ALTER TABLE countersign_receipt ADD COLUMN IF NOT EXISTS redactions text[] NOT NULL DEFAULT '{}';
+
+-- Added after 0.2.0 (ADR 0016): what enforcing every policy would have decided, when a monitored policy or default
+-- decision would have decided otherwise. All four are null for other receipts. A table created by 0.1.0 or 0.2.0 gets
+-- the columns here; rows written before them read back with no observed decision and keep verifying. If you manage
+-- the schema with Flyway or Liquibase, add this statement as a migration before upgrading.
+ALTER TABLE countersign_receipt
+    ADD COLUMN IF NOT EXISTS observed_decision text,
+    ADD COLUMN IF NOT EXISTS observed_basis text,
+    ADD COLUMN IF NOT EXISTS observed_policy text,
+    ADD COLUMN IF NOT EXISTS observed_reason text;
 
 -- Append-only. The signatures and the hash chain already make any change detectable; these triggers stop accidental
 -- changes from happening at all. For a stronger guarantee, grant the application role only INSERT and SELECT on

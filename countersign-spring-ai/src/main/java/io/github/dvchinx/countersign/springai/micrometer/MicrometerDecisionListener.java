@@ -2,6 +2,7 @@ package io.github.dvchinx.countersign.springai.micrometer;
 
 import io.github.dvchinx.countersign.core.model.DecisionEvent;
 import io.github.dvchinx.countersign.core.model.EvaluationResult;
+import io.github.dvchinx.countersign.core.model.ObservedDecision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.model.Redaction;
 import io.github.dvchinx.countersign.core.spi.DecisionListener;
@@ -28,6 +29,11 @@ import java.util.Objects;
  *   <li>{@value #REDACTIONS} (counter): one per redaction rule and target applied to a call that runs, tagged
  *       {@code tool}, {@code rule} and {@code target} ({@code args} or {@code result}). Counted when the call is decided, before the
  *       tool runs; it says that a rule applied, not that its redactors found something to change.
+ *   <li>{@value #MONITORED} (counter): calls where enforcing every policy would have decided otherwise than what was
+ *       enforced, because a policy or the default decision is only monitored (ADR 0016). Tagged {@code tool}, and
+ *       {@code decision}, {@code policy} and {@code basis} of what <em>would</em> have been decided. It is the metric
+ *       to watch before switching a policy to enforce: how often, and by which policy, calls would have been blocked
+ *       or sent for approval. {@value #DECISIONS} keeps counting what was enforced.
  * </ul>
  *
  * <p>Tag values are bounded: tools are the registered ones, policies and redaction rules come from configuration, and
@@ -48,12 +54,16 @@ public final class MicrometerDecisionListener implements DecisionListener {
     /** The redactions counter. */
     public static final String REDACTIONS = "countersign.redactions";
 
+    /** The counter of calls a monitored policy or default decision would have decided otherwise. */
+    public static final String MONITORED = "countersign.monitored";
+
     private static final String NONE = "none";
 
     private final Meter.MeterProvider<Counter> decisions;
     private final Meter.MeterProvider<Timer> evaluation;
     private final Meter.MeterProvider<Counter> auditFailures;
     private final Meter.MeterProvider<Counter> redactions;
+    private final Meter.MeterProvider<Counter> monitored;
 
     /**
      * Creates a listener that registers its meters on first use.
@@ -73,6 +83,9 @@ public final class MicrometerDecisionListener implements DecisionListener {
                 .withRegistry(registry);
         this.redactions = Counter.builder(REDACTIONS)
                 .description("Countersign redaction rules applied to tool calls")
+                .withRegistry(registry);
+        this.monitored = Counter.builder(MONITORED)
+                .description("Tool calls that enforcing every Countersign policy would have decided otherwise")
                 .withRegistry(registry);
     }
 
@@ -107,6 +120,20 @@ public final class MicrometerDecisionListener implements DecisionListener {
                         .withTags("tool", event.tool(), "rule", redaction.ruleId(), "target", tag(target))
                         .increment();
             }
+        }
+        ObservedDecision observed = event.observed();
+        if (observed != null) {
+            monitored
+                    .withTags(
+                            "tool",
+                            event.tool(),
+                            "decision",
+                            tag(observed.decision()),
+                            "policy",
+                            observed.policyId() == null ? NONE : observed.policyId(),
+                            "basis",
+                            tag(observed.basis()))
+                    .increment();
         }
     }
 

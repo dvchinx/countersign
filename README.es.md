@@ -131,6 +131,8 @@ filtro de contenido, no en lugar de uno.
 ## Funcionalidades
 
 - **Tres decisiones:** `ALLOW`, `DENY`, `REQUIRE_APPROVAL`.
+- **Modo monitor:** despliega en producción sin bloquear nada. Las políticas se evalúan y se registran, y ves qué
+  habrían bloqueado antes de activarlas, una por una ([ADR 0016](docs/adr/0016-monitor-mode.md)).
 - **Redacción:** enmascara números de tarjeta, correos o cualquier campo en el resultado de una herramienta antes de
   que llegue al modelo, o en sus argumentos antes de que lleguen a la herramienta. Se aplica toda regla que coincida,
   también en llamadas aprobadas ([ADR 0015](docs/adr/0015-redaction.md)).
@@ -144,8 +146,8 @@ filtro de contenido, no en lugar de uno.
   `java.security`, más una utilidad de verificación que detecta cualquier recibo editado o borrado.
 - **Privacidad por defecto:** los recibos guardan un hash con clave (HMAC) de los argumentos, así que los valores no se pueden recuperar probando candidatos. Los valores en crudo nunca se guardan.
 - **Destinos de auditoría:** en memoria y PostgreSQL (solo inserción) incluidos.
-- **Observabilidad:** `countersign.decisions`, `countersign.evaluation`, `countersign.redactions` y
-  `countersign.audit.failures` vía Micrometer,
+- **Observabilidad:** `countersign.decisions`, `countersign.evaluation`, `countersign.redactions`,
+  `countersign.monitored` y `countersign.audit.failures` vía Micrometer,
   y la decisión y el id del recibo en el span de cada llamada a herramienta.
 - **Utilidades de test:** `countersign-test` te permite comprobar en tus propios tests que tu agente fue bloqueado.
 
@@ -182,12 +184,14 @@ Todas las propiedades viven bajo `countersign.*`. Para empezar solo necesitas `p
 | `countersign.enabled` | `true` | `false` desactiva Countersign; al arrancar se avisa de que las herramientas no están protegidas. |
 | `countersign.default-decision` | `deny` | Decisión cuando ninguna política coincide: `deny`, `allow` o `require-approval`. Cualquier valor distinto de `deny` genera un aviso. |
 | `countersign.default-reason` | `No policy allows this call` | Motivo que recibe el modelo cuando la decisión por defecto rechaza la llamada. |
+| `countersign.mode` | `enforce` | `monitor` evalúa y registra las políticas sin bloquear llamadas; ver "Despliegue con el modo monitor". |
 | `countersign.policies[n].id` | | Id único, se guarda en los recibos. |
 | `countersign.policies[n].tools` | | Globs de nombres de herramienta: `db_*`, `payments_transfer`. |
 | `countersign.policies[n].when` | siempre | SpEL aislado sobre `#args`, `#tool`, `#principal`, `#conversationId`. |
 | `countersign.policies[n].decision` | | `allow`, `deny` o `require-approval`. |
 | `countersign.policies[n].reason` | genérico | Se muestra al modelo (deny) o a quien aprueba (require-approval). |
 | `countersign.policies[n].priority` | `0` | El número más bajo se evalúa primero; los empates respetan el orden de la lista. |
+| `countersign.policies[n].mode` | `countersign.mode` | `enforce` o `monitor`, solo para esta política. |
 | `countersign.redactors.<nombre>.pattern` | | Expresión regular que se reemplaza en los valores de texto, y en los números cuyos dígitos coinciden. |
 | `countersign.redactors.<nombre>.fields` | | Claves cuyo valor se reemplaza, a cualquier profundidad, sin distinguir mayúsculas. Usa `pattern` o `fields`. |
 | `countersign.redactors.<nombre>.replacement` | `[REDACTED]` | Texto literal de reemplazo. |
@@ -207,6 +211,37 @@ Todas las propiedades viven bajo `countersign.*`. Para empezar solo necesitas `p
 
 Una política o regla de redacción rota (sin herramientas, SpEL inválido, id duplicado, redactor desconocido, patrón
 inválido) detiene la aplicación al arrancar con un mensaje que nombra la propiedad. Una errata nunca deja una herramienta sin proteger en silencio.
+
+**Despliegue con el modo monitor.** Una política equivocada en producción bloquea a usuarios reales, y el `deny` por
+defecto bloquea cada herramienta que olvidaste cubrir. En modo monitor, Countersign evalúa y registra cada llamada
+pero no bloquea nada: un `deny` monitoreado deja correr la llamada, y un `require-approval` monitoreado no le pregunta
+a nadie. Cada recibo guarda en `decision` lo que de verdad pasó, y agrega en `observed` lo que se habría decidido
+aplicando todas las políticas.
+
+```yaml
+countersign:
+  mode: monitor                     # evaluar y registrar, no bloquear nada
+  policies:
+    - id: no-destructive-sql
+      tools: ["db_*"]
+      when: "#args['query'] matches '(?i).*\\b(drop|truncate|delete)\\b.*'"
+      decision: deny
+      mode: enforce                 # ya es de confianza: bloquea incluso en modo monitor
+    - id: transfers-need-approval
+      tools: ["payments_transfer"]
+      when: "#args['amount'] > 1000"
+      decision: require-approval    # solo se registra: no se pregunta a nadie
+```
+
+Vigila `countersign.monitored`: cuenta, por herramienta y política, las llamadas que se habrían decidido de otra
+forma. Cuando solo muestre lo que esperas, pon `mode: enforce` en cada política y luego quita `countersign.mode`.
+También funciona al revés: con el `enforce` por defecto, `mode: monitor` en una política nueva la prueba sin riesgo.
+
+El modo monitor solo relaja lo que deciden las políticas monitoreadas. `@RequiresApproval` siempre se aplica, porque
+es una regla de tu código. Una política monitoreada cuya condición lanza una excepción queda registrada como
+`EVALUATION_FAILED` en `observed` y la llamada corre; cualquier otro fallo (argumentos ilegibles, un principal que no
+se puede resolver, una redacción que falla, un recibo que no se puede firmar, la auditoría estricta) sigue rechazando
+la llamada. Al arrancar, un aviso dice siempre qué políticas solo se monitorean.
 
 **Nombres de herramientas.** OpenAI y Anthropic solo aceptan nombres de herramienta con letras, dígitos, `_` y `-`
 (hasta 64 caracteres), así que llama a una herramienta `payments_transfer`, no `payments.transfer`. Countersign acepta
@@ -265,10 +300,12 @@ igual, y los beans `Policy` se suman a las políticas configuradas.
 | `countersign.decisions` | `tool`, `decision`, `policy`, `basis`, `outcome`, `approval` | Alertar con `outcome=refuse`; ver aprobaciones que vencen. |
 | `countersign.evaluation` | `tool` | Vigilar el tiempo de evaluación de políticas (no incluye la espera de una persona). |
 | `countersign.redactions` | `tool`, `rule`, `target` | Ver qué reglas de redacción se aplican a qué herramientas. |
+| `countersign.monitored` | `tool`, `decision`, `policy`, `basis` | En modo monitor, ver qué habrían bloqueado o mandado a aprobación las políticas monitoreadas. |
 | `countersign.audit.failures` | `tool`, `stage` | Detectar recibos que no se firmaron (`receipt`) o no se guardaron (`sink`), y resultados retenidos porque no se pudieron redactar (`redaction`). |
 
 Las trazas muestran `countersign.decision`, `countersign.outcome`, `countersign.policy` y `countersign.receipt` en el
-span `spring.ai.tool` de Spring AI. Para reaccionar tú a las decisiones, define un bean `DecisionListener`: recibe
+span `spring.ai.tool` de Spring AI, más `countersign.observed.decision` y `countersign.observed.policy` cuando una
+política monitoreada habría decidido otra cosa. Para reaccionar tú a las decisiones, define un bean `DecisionListener`: recibe
 cada decisión, sin los argumentos.
 
 **`@RequiresApproval` en el código.** La regla vive junto a la herramienta que protege, así que ningún cambio de

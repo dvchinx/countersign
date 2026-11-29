@@ -19,8 +19,15 @@ import org.jspecify.annotations.Nullable;
  * @param condition when the policy applies, once a tool pattern has matched
  * @param decision what to do with a call this policy applies to
  * @param priority evaluation order; lower runs first
+ * @param mode whether the policy decides or is only observed (ADR 0016); {@code null} to use the engine's mode
  */
-public record Policy(String id, List<ToolPattern> tools, Condition condition, Decision decision, int priority) {
+public record Policy(
+        String id,
+        List<ToolPattern> tools,
+        Condition condition,
+        Decision decision,
+        int priority,
+        @Nullable EnforcementMode mode) {
 
     /** The priority used when none is given. */
     public static final int DEFAULT_PRIORITY = 0;
@@ -44,6 +51,31 @@ public record Policy(String id, List<ToolPattern> tools, Condition condition, De
         }
         Objects.requireNonNull(condition, "condition");
         Objects.requireNonNull(decision, "decision");
+    }
+
+    /**
+     * Creates a policy that uses the engine's mode, as 0.2.0 did. Kept so that {@code Policy} beans written for
+     * 0.2.0 still compile.
+     *
+     * @param id unique id, recorded in receipts and metrics
+     * @param tools the tools this policy applies to; at least one
+     * @param condition when the policy applies, once a tool pattern has matched
+     * @param decision what to do with a call this policy applies to
+     * @param priority evaluation order; lower runs first
+     * @throws InvalidPolicyException if the id is not valid or no tool pattern is given
+     */
+    public Policy(String id, List<ToolPattern> tools, Condition condition, Decision decision, int priority) {
+        this(id, tools, condition, decision, priority, null);
+    }
+
+    /**
+     * Returns the mode this policy runs in.
+     *
+     * @param engineMode the engine's mode, used when this policy does not set its own
+     * @return this policy's mode, or {@code engineMode}
+     */
+    public EnforcementMode modeOr(EnforcementMode engineMode) {
+        return mode != null ? mode : Objects.requireNonNull(engineMode, "engineMode");
     }
 
     /**
@@ -79,6 +111,7 @@ public record Policy(String id, List<ToolPattern> tools, Condition condition, De
         private Condition condition = Condition.always();
         private @Nullable Decision decision;
         private int priority = DEFAULT_PRIORITY;
+        private @Nullable EnforcementMode mode;
 
         private Builder(String id) {
             this.id = id;
@@ -132,6 +165,17 @@ public record Policy(String id, List<ToolPattern> tools, Condition condition, De
         }
 
         /**
+         * Sets whether the policy decides or is only observed. Defaults to the engine's mode.
+         *
+         * @param mode the mode, or {@code null} to use the engine's mode
+         * @return this builder
+         */
+        public Builder mode(@Nullable EnforcementMode mode) {
+            this.mode = mode;
+            return this;
+        }
+
+        /**
          * Builds the policy.
          *
          * @return the policy
@@ -142,7 +186,7 @@ public record Policy(String id, List<ToolPattern> tools, Condition condition, De
             if (chosen == null) {
                 throw new InvalidPolicyException("Policy '" + id + "' has no decision");
             }
-            return new Policy(id, tools, condition, chosen, priority);
+            return new Policy(id, tools, condition, chosen, priority, mode);
         }
     }
 }

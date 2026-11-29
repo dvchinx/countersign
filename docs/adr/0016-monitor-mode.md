@@ -191,3 +191,19 @@ The startup line states the mode. In `monitor` mode a warning is logged at every
   deconstruction patterns over them need the new component (the same trade-off as ADR 0015).
 - The README quickstart gains one optional line, and a short "Rolling out" section explains monitor, then per-policy
   enforce, then enforce.
+
+## Implementation notes
+
+- The mode is `core.policy.EnforcementMode` (`ENFORCE`, `MONITOR`), used both for `countersign.mode` and for
+  `Policy.mode()`, where `null` means "use the engine's mode". `PolicyEngine.assess` returns
+  `PolicyEngine.Assessment(enforced, observed)`, with `observed` set to `null` when it equals `enforced`;
+  `PolicyEngine.evaluate` returns the enforced result, so code that calls it keeps its meaning.
+- The observed result is defined as what the same engine in `enforce` mode would return, and a parameterized test
+  checks exactly that over several policy sets. A monitored policy is not evaluated once the observed result is
+  settled, because it can no longer change either result.
+- The README quickstart was left as it is: its ten lines are the first thing people copy, and the mode has its own
+  section ("Rolling out with monitor mode"), whose YAML a starter test reads from the file.
+- When an argument redaction fails, the enforced result becomes `EVALUATION_FAILED` for the rule, as before. The
+  observed result is kept only if it is a `deny`, which would have stopped the call before any redaction; otherwise
+  enforcing every policy would have failed the same way, and nothing is observed.
+- The approval warning at startup counts only enforced `require-approval` policies, since monitored ones ask nobody.

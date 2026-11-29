@@ -2,6 +2,7 @@ package io.github.dvchinx.countersign.autoconfigure;
 
 import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.Redaction;
+import io.github.dvchinx.countersign.core.policy.EnforcementMode;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -30,6 +31,14 @@ public class CountersignProperties {
 
     /** Reason given to the model when the default decision refuses a call. */
     private String defaultReason = "No policy allows this call";
+
+    /**
+     * Whether policies decide ("enforce") or are only evaluated and recorded ("monitor"). Applies to the default
+     * decision and to every policy that does not set its own mode. In monitor mode, a call that no enforced policy
+     * matches runs, and what enforcing every policy would have decided is recorded in the receipt and counted in
+     * countersign.monitored. @RequiresApproval is always enforced (ADR 0016).
+     */
+    private EnforcementMode mode = EnforcementMode.ENFORCE;
 
     /** Policies, evaluated by ascending priority, then in the order listed. The first one that applies decides. */
     private List<PolicyProperties> policies = new ArrayList<>();
@@ -75,6 +84,14 @@ public class CountersignProperties {
 
     public void setDefaultDecision(Decision.Type defaultDecision) {
         this.defaultDecision = defaultDecision;
+    }
+
+    public EnforcementMode getMode() {
+        return mode;
+    }
+
+    public void setMode(EnforcementMode mode) {
+        this.mode = mode;
     }
 
     public String getDefaultReason() {
@@ -183,6 +200,12 @@ public class CountersignProperties {
         /** Evaluation order; lower runs first. */
         private int priority = 0;
 
+        /**
+         * Whether this policy decides ("enforce") or is only evaluated and recorded ("monitor"). Defaults to
+         * countersign.mode. A monitored policy never blocks a call or asks for approval (ADR 0016).
+         */
+        private @Nullable EnforcementMode mode;
+
         public @Nullable String getId() {
             return id;
         }
@@ -229,6 +252,14 @@ public class CountersignProperties {
 
         public void setPriority(int priority) {
             this.priority = priority;
+        }
+
+        public @Nullable EnforcementMode getMode() {
+            return mode;
+        }
+
+        public void setMode(@Nullable EnforcementMode mode) {
+            this.mode = mode;
         }
     }
 

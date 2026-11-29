@@ -67,7 +67,8 @@ class CountersignAutoConfigurationTest {
                 assertThat(refuse.reason()).isEqualTo("No policy allows this call");
             });
             assertThat(output)
-                    .contains("Countersign is active: 0 policies (0 from @RequiresApproval), default decision DENY");
+                    .contains(
+                            "Countersign is active in ENFORCE mode: 0 policies (0 from @RequiresApproval), default decision DENY");
         });
     }
 
