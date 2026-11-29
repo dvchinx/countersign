@@ -17,7 +17,9 @@ final class TestDatabase {
     private TestDatabase() {}
 
     private static PostgreSQLContainer start() {
-        PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+        // Each test gets its own pool and none is closed, so leave room for more than the default 100 connections.
+        PostgreSQLContainer postgres =
+                new PostgreSQLContainer("postgres:17-alpine").withCommand("postgres", "-c", "max_connections=500");
         postgres.start();
         return postgres;
     }
@@ -33,6 +35,8 @@ final class TestDatabase {
         HikariDataSource pool = new HikariDataSource();
         pool.setDataSource(simple(schema));
         pool.setMaximumPoolSize(8);
+        // Hikari keeps maximumPoolSize idle connections by default; tests that never close their pool add up.
+        pool.setMinimumIdle(1);
         return pool;
     }
 
