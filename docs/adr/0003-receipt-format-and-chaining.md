@@ -1,6 +1,8 @@
 # 3. Receipt format, hash chaining and signing
 
-- Status: Accepted; the arguments hash is superseded by [ADR 0004](0004-keyed-hash-for-receipt-arguments.md)
+- Status: Accepted; the arguments hash is superseded by [ADR 0004](0004-keyed-hash-for-receipt-arguments.md), and
+  the format rule for later fields is set by [ADR 0015](0015-redaction.md). Tail truncation is detected by
+  [ADR 0017](0017-signed-checkpoints.md), and key rotation is handled by [ADR 0018](0018-key-rotation.md)
 - Date: 2026-11-19
 
 ## Context
