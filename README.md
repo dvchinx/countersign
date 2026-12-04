@@ -277,7 +277,9 @@ Flyway or Liquibase, copy `schema-postgresql.sql` from the jar and set
 
 ```sql
 ALTER TABLE countersign_receipt ADD COLUMN IF NOT EXISTS redactions text[] NOT NULL DEFAULT '{}';
-``` To check a stream later:
+```
+
+To check a stream later:
 
 ```java
 ReceiptVerifier verifier = ReceiptVerifier.fromX509Base64(publicKey);
