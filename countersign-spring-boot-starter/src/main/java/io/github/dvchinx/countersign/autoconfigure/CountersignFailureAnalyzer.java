@@ -23,6 +23,13 @@ class CountersignFailureAnalyzer extends AbstractFailureAnalyzer<CountersignExce
                             + " and the names of known redactors; 'when' must be a valid SpEL expression.",
                     cause);
         }
+        if (message != null && message.startsWith("countersign.receipts.checkpoints")) {
+            return new FailureAnalysis(
+                    "Countersign could not start: " + message,
+                    "Set countersign.receipts.checkpoints.interval to a positive duration, such as 1m, or turn"
+                            + " checkpoints off with countersign.receipts.checkpoints.enabled=false.",
+                    cause);
+        }
         if (cause instanceof InvalidPolicyException) {
             return new FailureAnalysis(
                     "Countersign could not load its policies: " + cause.getMessage(),

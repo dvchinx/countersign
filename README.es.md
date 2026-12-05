@@ -143,11 +143,13 @@ filtro de contenido, no en lugar de uno.
 - **Quién lo pidió:** con Spring Security, el usuario autenticado es el principal de la llamada, en las políticas
   (`#principal`) y en el recibo, sin escribir código. Cualquier otra fuente se conecta con `PrincipalResolver`.
 - **Recibos a prueba de manipulación:** JSON canónico, cadena de hashes SHA-256 y firmas Ed25519 usando solo
-  `java.security`, más una utilidad de verificación que detecta cualquier recibo editado o borrado.
+  `java.security`, más una utilidad de verificación que detecta cualquier recibo editado o borrado. Los checkpoints
+  firmados, guardados fuera del almacén de auditoría, revelan además recibos borrados del final de un stream y streams
+  borrados enteros ([ADR 0017](docs/adr/0017-signed-checkpoints.md)).
 - **Privacidad por defecto:** los recibos guardan un hash con clave (HMAC) de los argumentos, así que los valores no se pueden recuperar probando candidatos. Los valores en crudo nunca se guardan.
 - **Destinos de auditoría:** en memoria y PostgreSQL (solo inserción) incluidos.
 - **Observabilidad:** `countersign.decisions`, `countersign.evaluation`, `countersign.redactions`,
-  `countersign.monitored` y `countersign.audit.failures` vía Micrometer,
+  `countersign.monitored`, `countersign.audit.failures` y `countersign.checkpoints` vía Micrometer,
   y la decisión y el id del recibo en el span de cada llamada a herramienta.
 - **Utilidades de test:** `countersign-test` te permite comprobar en tus propios tests que tu agente fue bloqueado.
 
@@ -290,6 +292,35 @@ ReceiptVerifier verifier = ReceiptVerifier.fromX509Base64(publicKey);
 verifier.verify(jdbcAuditSink.stream(streamId));   // Valid, o el primer recibo que se modificó
 ```
 
+**Checkpoints.** Una cadena de hashes no puede mostrar que se borraron sus últimos recibos: el stream más corto sigue
+verificando. Por eso Countersign publica un checkpoint firmado (id del stream, última secuencia y el hash de ese
+recibo) al arrancar, cada minuto mientras se añaden recibos y al detenerse. Un checkpoint en la secuencia N fija los
+recibos 1 a N. Por defecto los checkpoints se escriben en el log a nivel `INFO`, en el logger
+`io.github.dvchinx.countersign.checkpoint`, una línea JSON cada uno:
+
+```text
+Countersign checkpoint {"hash":"7f3a…c91e","sequence":42,"signature":"q3C1…Ag==","streamId":"banking-agent-7c1e","timestamp":"2026-12-05T14:02:00.000Z","type":"checkpoint"}
+```
+
+Los checkpoints protegen los recibos solo si quien puede cambiar el almacén de auditoría no puede cambiarlos también.
+Basta con logs que salen del host hacia un sistema que administran otras personas; no sirven logs escritos junto a la
+base de datos. Para enviarlos a otro sitio (un bucket con object lock, un SIEM), define un bean `CheckpointSink`. Una
+instancia que se cae puede perder sin que se detecte hasta un intervalo de recibos; una que se detiene limpiamente no
+pierde ninguno. Para verificar, pasa los checkpoints leídos del testigo y revisa cada id de stream que nombran, así un
+stream borrado del almacén aparece como `TRUNCATED`:
+
+```java
+verifier.verify(streamId, jdbcAuditSink.stream(streamId), checkpoints);   // TRUNCATED si faltan recibos
+```
+
+```yaml
+countersign:
+  receipts:
+    checkpoints:
+      interval: 1m      # lo que una caída puede perder sin que se detecte
+      enabled: true     # false los desactiva, con un aviso al arrancar
+```
+
 Para enviar los recibos a otro sitio, define tu propio bean `AuditSink`. Cualquier bean de Countersign se reemplaza
 igual, y los beans `Policy` se suman a las políticas configuradas.
 
@@ -302,6 +333,7 @@ igual, y los beans `Policy` se suman a las políticas configuradas.
 | `countersign.redactions` | `tool`, `rule`, `target` | Ver qué reglas de redacción se aplican a qué herramientas. |
 | `countersign.monitored` | `tool`, `decision`, `policy`, `basis` | En modo monitor, ver qué habrían bloqueado o mandado a aprobación las políticas monitoreadas. |
 | `countersign.audit.failures` | `tool`, `stage` | Detectar recibos que no se firmaron (`receipt`) o no se guardaron (`sink`), y resultados retenidos porque no se pudieron redactar (`redaction`). |
+| `countersign.checkpoints` | `outcome` | Alertar con `outcome=failed`: mientras fallan los checkpoints, los recibos nuevos no están protegidos contra borrado. |
 
 Las trazas muestran `countersign.decision`, `countersign.outcome`, `countersign.policy` y `countersign.receipt` en el
 span `spring.ai.tool` de Spring AI, más `countersign.observed.decision` y `countersign.observed.policy` cuando una
@@ -447,9 +479,10 @@ tocar el motor de políticas:
 - **`Redactor`:** detectores de documentos de identidad, IBAN o secretos en las llamadas a herramientas
 - **`PrincipalResolver`:** en nombre de quién actúa el agente, desde una cabecera del gateway, un JWT o la identidad
   de un cliente MCP
+- **`CheckpointSink`:** un testigo para los checkpoints: un bucket con object lock, Kafka o tu SIEM
 
 Pasar el test de contrato del puerto en `countersign-test` es el requisito para hacer merge (hoy existen
-`AuditSinkContract`, `RedactorContract` y `ReceiptSignerContract`; escribir los contratos de los otros puertos es
+`AuditSinkContract`, `CheckpointSinkContract`, `RedactorContract` y `ReceiptSignerContract`; escribir los contratos de los otros puertos es
 una buena primera contribución). Empieza por
 [`CONTRIBUTING.md`](CONTRIBUTING.md) (en inglés); los issues con la etiqueta `good first issue` son el mejor punto
 de partida. El código, los comentarios y los commits se escriben en inglés, pero puedes abrir issues y discusiones

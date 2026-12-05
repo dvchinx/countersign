@@ -106,8 +106,9 @@ sink that keeps failing leaves the window growing, which is what the counter is 
 
 ### Verifying
 
-`ReceiptVerifier.verify(List<Receipt> stream, List<Checkpoint> checkpoints)` checks the stream as today, then each
-checkpoint of the same stream id (others are ignored):
+`ReceiptVerifier.verify(String streamId, List<Receipt> stream, List<Checkpoint> checkpoints)` checks the stream as
+today, then each checkpoint of that stream id (others are ignored). The stream id is a parameter, not read from the
+first receipt, because a deleted stream is an empty list:
 
 - its signature must be valid, or the result is `Problem.BAD_CHECKPOINT_SIGNATURE`;
 - the stream must reach its sequence, or the result is `Problem.TRUNCATED`;
@@ -143,8 +144,9 @@ deleted from the store is then an empty list against a checkpoint, and fails as 
 
 ## Implementation notes
 
-- The checkpoint body is built and hashed by a package-private class next to `ReceiptBody`, so the chain and the
-  verifier share one definition of the signed bytes, as they do for receipts.
+- The checkpoint body is built and hashed by `CheckpointJson`, next to `ReceiptBody`, so the chain and the verifier
+  share one definition of the signed bytes, as they do for receipts. Its one public method, `write`, gives the JSON
+  line with the signature that the default sink logs; removing `signature` from it leaves the signed text.
 - The verifier reports the first problem found, in sequence order, like today: a `TRUNCATED` checkpoint reports
   `index = stream.size()` and the checkpoint's sequence.
 - The starter's publisher is a `SmartLifecycle` bean that runs a single virtual-thread scheduler, so the shutdown

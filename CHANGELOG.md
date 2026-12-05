@@ -16,9 +16,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   with `countersign.audit.strict=true`, otherwise logged and counted).
 - `Policy`, `Receipt` and `DecisionEvent` gained a record component (ADR 0016). Their 0.2.0 constructors are kept, so
   code that builds them still compiles; only record deconstruction patterns over them need the new component.
+- `VerificationResult.Problem` has three new constants, `BAD_CHECKPOINT_SIGNATURE`, `CHECKPOINT_MISMATCH` and
+  `TRUNCATED` (ADR 0017). An exhaustive `switch` over it in your code needs cases for them.
 
 ### Added
 
+- Signed checkpoints ([ADR 0017](docs/adr/0017-signed-checkpoints.md)). A hash chain cannot show that its last
+  receipts, or a whole stream, were deleted. The starter now publishes a signed `Checkpoint` of the stream's head
+  (stream id, last sequence, that receipt's hash) when it starts, every `countersign.receipts.checkpoints.interval`
+  (default `1m`) while receipts are added, and when it stops, to a `CheckpointSink` kept outside the audit store. By
+  default checkpoints are logged as one JSON line on the logger `io.github.dvchinx.countersign.checkpoint`; define a
+  `CheckpointSink` bean to send them elsewhere. Publishing never runs on a tool call's thread, and a failure never
+  refuses a call: it is logged, counted and retried. `countersign.receipts.checkpoints.enabled=false` turns them off.
+- `ReceiptVerifier.verify(streamId, receipts, checkpoints)` reports a stream that does not reach a checkpoint
+  (`TRUNCATED`), has another receipt there (`CHECKPOINT_MISMATCH`), or is given a checkpoint not signed with its key
+  (`BAD_CHECKPOINT_SIGNATURE`). `ReceiptChain.checkpoint()` and `ReceiptChain.sequence()` take a checkpoint and read
+  the head; `CheckpointJson.write` gives a checkpoint's JSON line.
+- `countersign.checkpoints` counter (tag `outcome`: `published` or `failed`).
+- `CheckpointSinkContract` in `countersign-test`, the tests a new `CheckpointSink` must pass.
 - Monitor mode ([ADR 0016](docs/adr/0016-monitor-mode.md)). `countersign.mode: monitor` evaluates and records every
   policy without blocking any call, so a team can put Countersign in production and see what its policies would do
   before they can break anything. `countersign.policies[n].mode` (`enforce` or `monitor`) overrides it per policy:
@@ -37,6 +52,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The startup line says where checkpoints go (`checkpoints every PT1M to LoggingCheckpointSink`), and startup warns
+  when they are turned off.
 - The startup line says which mode Countersign runs in (`Countersign is active in ENFORCE mode: ...`). In monitor
   mode, or when any policy is only monitored, a warning at every startup lists what is only monitored and what is
   still enforced. The warning about a missing `ApprovalGateway` now counts only enforced `require-approval` policies.

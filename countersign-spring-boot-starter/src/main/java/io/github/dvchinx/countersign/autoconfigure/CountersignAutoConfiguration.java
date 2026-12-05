@@ -8,9 +8,11 @@ import io.github.dvchinx.countersign.core.policy.Policy;
 import io.github.dvchinx.countersign.core.policy.PolicyEngine;
 import io.github.dvchinx.countersign.core.receipt.ArgumentsHmac;
 import io.github.dvchinx.countersign.core.receipt.ReceiptChain;
+import io.github.dvchinx.countersign.core.receipt.ReceiptException;
 import io.github.dvchinx.countersign.core.redaction.RedactionRule;
 import io.github.dvchinx.countersign.core.spi.ApprovalGateway;
 import io.github.dvchinx.countersign.core.spi.AuditSink;
+import io.github.dvchinx.countersign.core.spi.CheckpointSink;
 import io.github.dvchinx.countersign.core.spi.DecisionListener;
 import io.github.dvchinx.countersign.core.spi.PrincipalResolver;
 import io.github.dvchinx.countersign.core.spi.ReceiptSigner;
@@ -19,6 +21,7 @@ import io.github.dvchinx.countersign.springai.CountersignToolCallingBeanPostProc
 import io.github.dvchinx.countersign.springai.annotation.RequiresApprovalPolicies;
 import io.github.dvchinx.countersign.springai.security.SpringSecurityPrincipalResolver;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
@@ -48,7 +51,8 @@ import org.springframework.security.core.context.SecurityContextHolderStrategy;
  * receipts and the audit sink, and guards every tool call made through Spring AI.
  *
  * <p>Every bean backs off when the application defines its own of the same type, so any part can be replaced: a
- * persistent {@link AuditSink}, a KMS-backed {@link ReceiptSigner}, or a {@link PolicyEngine} built in code.
+ * persistent {@link AuditSink}, a KMS-backed {@link ReceiptSigner}, a {@link CheckpointSink} that keeps checkpoints
+ * out of the audit store's reach, or a {@link PolicyEngine} built in code.
  * {@link Policy} beans are added to the configured policies, {@link RedactionRule} beans to the configured redaction
  * rules, {@link Redactor} beans can be named in {@code countersign.redactions[n].redactors} by their bean name, and every
  * {@link DecisionListener} bean hears about each decision.
@@ -136,6 +140,28 @@ public class CountersignAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
+        CheckpointSink countersignCheckpointSink() {
+            return new LoggingCheckpointSink();
+        }
+
+        @Bean
+        @ConditionalOnBooleanProperty(name = "countersign.receipts.checkpoints.enabled", matchIfMissing = true)
+        CheckpointPublisher countersignCheckpointPublisher(
+                ReceiptChain receipts,
+                CheckpointSink sink,
+                CountersignProperties properties,
+                ObjectProvider<CheckpointPublisher.Listener> listeners) {
+            Duration interval = properties.getReceipts().getCheckpoints().getInterval();
+            if (interval == null || interval.isNegative() || interval.isZero()) {
+                throw new ReceiptException(
+                        "countersign.receipts.checkpoints.interval must be a positive duration, was " + interval);
+            }
+            return new CheckpointPublisher(
+                    receipts, sink, interval, listeners.orderedStream().toList());
+        }
+
+        @Bean
+        @ConditionalOnMissingBean
         ToolCallGuard countersignToolCallGuard(
                 PolicyEngine engine,
                 ReceiptChain receipts,
@@ -163,19 +189,22 @@ public class CountersignAutoConfiguration {
                 ToolCallGuard guard,
                 ReceiptChain receipts,
                 AuditSink auditSink,
+                CheckpointSink checkpointSink,
                 ObjectProvider<ApprovalGateway> approvals,
                 ObjectProvider<PrincipalResolver> principals,
                 CountersignProperties properties) {
             return () -> {
                 ApprovalGateway gateway = approvals.getIfUnique();
                 PrincipalResolver principalResolver = principals.getIfUnique();
+                CountersignProperties.Checkpoints checkpoints =
+                        properties.getReceipts().getCheckpoints();
                 int total =
                         engine.policies().size() + engine.mandatoryPolicies().size();
                 int redactions = guard.redactionRules().size();
                 LOG.info(
                         "Countersign is active in {} mode: {} {} ({} from @RequiresApproval), default decision {},"
-                                + " receipts stream '{}', audit sink {}{}, approvals {}, principal from {}, {} redaction"
-                                + " {}",
+                                + " receipts stream '{}', audit sink {}{}, checkpoints {}, approvals {}, principal from {},"
+                                + " {} redaction {}",
                         engine.mode(),
                         total,
                         total == 1 ? "policy" : "policies",
@@ -184,6 +213,10 @@ public class CountersignAutoConfiguration {
                         receipts.streamId(),
                         auditSink.getClass().getSimpleName(),
                         properties.getAudit().isStrict() ? " (strict)" : "",
+                        checkpoints.isEnabled()
+                                ? "every " + checkpoints.getInterval() + " to "
+                                        + checkpointSink.getClass().getSimpleName()
+                                : "off",
                         gateway == null
                                 ? "none"
                                 : gateway.getClass().getSimpleName() + " (timeout "
@@ -212,6 +245,11 @@ public class CountersignAutoConfiguration {
                     LOG.warn(
                             "Countersign default decision is {}: tool calls that no policy matches are not denied",
                             engine.defaultDecision().type());
+                }
+                if (!checkpoints.isEnabled()) {
+                    LOG.warn(
+                            "Countersign checkpoints are off (countersign.receipts.checkpoints.enabled=false): deleting"
+                                    + " the last receipts of a stream, or a whole stream, cannot be detected");
                 }
                 if (auditSink instanceof InMemoryAuditSink) {
                     LOG.warn("Countersign keeps receipts in memory only; they are lost on restart."

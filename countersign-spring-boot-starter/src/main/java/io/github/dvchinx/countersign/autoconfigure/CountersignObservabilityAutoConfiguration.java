@@ -28,7 +28,7 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnBooleanProperty(name = "countersign.enabled", matchIfMissing = true)
 public class CountersignObservabilityAutoConfiguration {
 
-    /** Decision, evaluation and audit failure metrics. */
+    /** Decision, evaluation, audit failure and checkpoint metrics. */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(name = "io.micrometer.core.instrument.MeterRegistry")
     @ConditionalOnBean(MeterRegistry.class)
@@ -38,6 +38,12 @@ public class CountersignObservabilityAutoConfiguration {
         @ConditionalOnMissingBean
         MicrometerDecisionListener countersignMetrics(MeterRegistry registry) {
             return new MicrometerDecisionListener(registry);
+        }
+
+        @Bean
+        @ConditionalOnMissingBean
+        CheckpointMetrics countersignCheckpointMetrics(MeterRegistry registry) {
+            return new CheckpointMetrics(registry);
         }
     }
 

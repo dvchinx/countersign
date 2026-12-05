@@ -141,11 +141,13 @@ content filter, not instead of one.
 - **Who asked:** with Spring Security, the signed-in user is the call's principal, in policies (`#principal`) and in the
   receipt, with no code. Any other source plugs in through `PrincipalResolver`.
 - **Tamper-evident receipts:** canonical JSON, a SHA-256 hash chain and Ed25519 signatures using only
-  `java.security`, plus a verification utility that detects any edited or deleted receipt.
+  `java.security`, plus a verification utility that detects any edited or deleted receipt. Signed checkpoints, kept
+  outside the audit store, also reveal receipts deleted from the end of a stream and whole streams deleted
+  ([ADR 0017](docs/adr/0017-signed-checkpoints.md)).
 - **Privacy by default:** receipts store a keyed hash (HMAC) of the arguments, so values cannot be recovered by guessing. Raw values are never stored.
 - **Audit sinks:** in-memory and PostgreSQL (append-only) out of the box.
 - **Observability:** `countersign.decisions`, `countersign.evaluation`, `countersign.redactions`,
-  `countersign.monitored` and `countersign.audit.failures` via Micrometer,
+  `countersign.monitored`, `countersign.audit.failures` and `countersign.checkpoints` via Micrometer,
   and the decision and receipt id on each tool call's trace span.
 - **Test helpers:** `countersign-test` lets you assert in your own tests that your agent was blocked.
 
@@ -286,6 +288,34 @@ ReceiptVerifier verifier = ReceiptVerifier.fromX509Base64(publicKey);
 verifier.verify(jdbcAuditSink.stream(streamId));   // Valid, or the first receipt that was changed
 ```
 
+**Checkpoints.** A hash chain cannot show that its last receipts were deleted: the shorter stream still verifies.
+So Countersign publishes a signed checkpoint (stream id, last sequence, that receipt's hash) when it starts, every
+minute while receipts are added, and when it stops. A checkpoint at sequence N pins receipts 1 to N. By default
+checkpoints are logged at `INFO` on the logger `io.github.dvchinx.countersign.checkpoint`, one JSON line each:
+
+```text
+Countersign checkpoint {"hash":"7f3a…c91e","sequence":42,"signature":"q3C1…Ag==","streamId":"banking-agent-7c1e","timestamp":"2026-12-05T14:02:00.000Z","type":"checkpoint"}
+```
+
+Checkpoints protect receipts only if whoever can change the audit store cannot change them too. Logs that leave the
+host for a pipeline run by other people are enough; logs written next to the database are not. To send them
+elsewhere (a bucket with object lock, a SIEM), define a `CheckpointSink` bean. An instance that crashes can lose up to
+one interval of receipts without detection; one that stops cleanly loses none. To verify, pass the checkpoints read
+back from the witness, and check every stream id they name, so a stream deleted from the store shows up as
+`TRUNCATED`:
+
+```java
+verifier.verify(streamId, jdbcAuditSink.stream(streamId), checkpoints);   // TRUNCATED if receipts are missing
+```
+
+```yaml
+countersign:
+  receipts:
+    checkpoints:
+      interval: 1m      # what a crash can lose without detection
+      enabled: true     # false turns them off, with a warning at startup
+```
+
 To send receipts somewhere else, define your own `AuditSink` bean. Any Countersign bean can be replaced the same
 way, and `Policy` beans are added to the configured policies.
 
@@ -298,6 +328,7 @@ way, and `Policy` beans are added to the configured policies.
 | `countersign.redactions` | `tool`, `rule`, `target` | See which redaction rules apply to which tools. |
 | `countersign.monitored` | `tool`, `decision`, `policy`, `basis` | In monitor mode, see what monitored policies would have blocked or sent for approval. |
 | `countersign.audit.failures` | `tool`, `stage` | Catch receipts that were not signed (`receipt`) or not stored (`sink`), and results withheld because they could not be redacted (`redaction`). |
+| `countersign.checkpoints` | `outcome` | Alert on `outcome=failed`: while checkpoints fail, new receipts are not protected against deletion. |
 
 Traces show `countersign.decision`, `countersign.outcome`, `countersign.policy` and `countersign.receipt` on Spring
 AI's `spring.ai.tool` span, plus `countersign.observed.decision` and `countersign.observed.policy` when a monitored
@@ -436,9 +467,10 @@ touching the policy engine:
 - **`ReceiptSigner`:** KMS / HSM-backed signing
 - **`Redactor`:** detectors for national ids, IBANs or secrets in tool calls
 - **`PrincipalResolver`:** who the agent acts for, from a gateway header, a JWT or an MCP client's identity
+- **`CheckpointSink`:** a witness for checkpoints: a bucket with object lock, Kafka, or your SIEM
 
 Passing the port's contract test in `countersign-test` is the bar for merging (`AuditSinkContract`,
-`RedactorContract` and `ReceiptSignerContract` today; contracts for the other ports are good first
+`CheckpointSinkContract`, `RedactorContract` and `ReceiptSignerContract` today; contracts for the other ports are good first
 contributions). Start with
 [`CONTRIBUTING.md`](CONTRIBUTING.md); issues labelled `good first issue` are the best place to begin. To report a
 vulnerability, see [`SECURITY.md`](SECURITY.md).

@@ -1,5 +1,6 @@
 package io.github.dvchinx.countersign.core.receipt;
 
+import io.github.dvchinx.countersign.core.model.Checkpoint;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.receipt.VerificationResult.Invalid;
 import io.github.dvchinx.countersign.core.receipt.VerificationResult.Problem;
@@ -10,6 +11,7 @@ import java.security.Signature;
 import java.security.interfaces.EdECPublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -29,8 +31,8 @@ import org.jspecify.annotations.Nullable;
  * </ol>
  *
  * <p>Together these detect any edited, deleted, inserted or reordered receipt. Deleting receipts from the end of a
- * stream leaves a shorter stream that is still valid; detecting that needs an outside reference, such as the last
- * sequence number kept somewhere the writer of the receipts cannot change.
+ * stream, or a whole stream, leaves something that still passes these checks; {@link #verify(String, List, List)}
+ * detects that too, against checkpoints kept somewhere the audit store's writers cannot change (ADR 0017).
  *
  * <p>Thread-safe.
  */
@@ -76,6 +78,9 @@ public final class ReceiptVerifier {
     /**
      * Verifies one whole stream, from its first receipt, in sequence order.
      *
+     * <p>Checks only the chain: a stream whose last receipts were deleted still passes. Use
+     * {@link #verify(String, List, List)} with the stream's checkpoints to detect that.
+     *
      * @param stream the receipts of one stream, in the order they were created
      * @return {@link VerificationResult.Valid}, or the first receipt that does not check out
      */
@@ -84,7 +89,41 @@ public final class ReceiptVerifier {
         if (stream.isEmpty()) {
             return new VerificationResult.Valid(0);
         }
-        String streamId = stream.getFirst().streamId();
+        return verify(stream.getFirst().streamId(), stream, List.of());
+    }
+
+    /**
+     * Verifies one whole stream against the checkpoints published for it (ADR 0017).
+     *
+     * <p>Besides the chain, checks that each checkpoint of {@code streamId} is signed with this verifier's key, that
+     * the stream reaches its sequence, and that the receipt there has the hash it recorded. Checkpoints of other
+     * streams are ignored, so an auditor can pass every checkpoint read from the witness.
+     *
+     * <p>Verify every stream id found in the checkpoints, not only those in the audit store: a stream deleted from
+     * the store is then an empty list here, and fails as {@link Problem#TRUNCATED}.
+     *
+     * @param streamId the stream being verified; a receipt of another stream is {@link Problem#STREAM_MISMATCH}
+     * @param stream the receipts of that stream, in sequence order; may be empty
+     * @param checkpoints checkpoints published for this stream, and possibly others, in any order
+     * @return {@link VerificationResult.Valid}, or the first problem in sequence order
+     */
+    public VerificationResult verify(String streamId, List<Receipt> stream, List<Checkpoint> checkpoints) {
+        Objects.requireNonNull(streamId, "streamId");
+        Objects.requireNonNull(stream, "stream");
+        Objects.requireNonNull(checkpoints, "checkpoints");
+        List<Checkpoint> pinned = checkpoints.stream()
+                .filter(checkpoint -> checkpoint.streamId().equals(streamId))
+                .sorted(Comparator.comparingLong(Checkpoint::sequence))
+                .toList();
+        int next = 0;
+        // A checkpoint at sequence 0 only records that the stream exists; its hash is the genesis hash by
+        // construction, so only its signature is left to check.
+        while (next < pinned.size() && pinned.get(next).sequence() == 0) {
+            if (!checkpointSigned(pinned.get(next))) {
+                return new Invalid(0, 0, Problem.BAD_CHECKPOINT_SIGNATURE);
+            }
+            next++;
+        }
         String expectedPrevious = Receipt.GENESIS_HASH;
         for (int i = 0; i < stream.size(); i++) {
             Receipt receipt = stream.get(i);
@@ -92,7 +131,21 @@ public final class ReceiptVerifier {
             if (problem != null) {
                 return new Invalid(i, receipt.sequence(), problem);
             }
+            while (next < pinned.size() && pinned.get(next).sequence() == receipt.sequence()) {
+                Checkpoint checkpoint = pinned.get(next++);
+                if (!checkpointSigned(checkpoint)) {
+                    return new Invalid(i, checkpoint.sequence(), Problem.BAD_CHECKPOINT_SIGNATURE);
+                }
+                if (!checkpoint.hash().equals(receipt.hash())) {
+                    return new Invalid(i, checkpoint.sequence(), Problem.CHECKPOINT_MISMATCH);
+                }
+            }
             expectedPrevious = receipt.hash();
+        }
+        if (next < pinned.size()) {
+            Checkpoint beyond = pinned.get(next);
+            Problem problem = checkpointSigned(beyond) ? Problem.TRUNCATED : Problem.BAD_CHECKPOINT_SIGNATURE;
+            return new Invalid(stream.size(), beyond.sequence(), problem);
         }
         return new VerificationResult.Valid(stream.size());
     }
@@ -116,6 +169,10 @@ public final class ReceiptVerifier {
             return Problem.BAD_SIGNATURE;
         }
         return null;
+    }
+
+    private boolean checkpointSigned(Checkpoint checkpoint) {
+        return signatureMatches(CheckpointJson.sha256(checkpoint), checkpoint.signature());
     }
 
     private boolean signatureMatches(byte[] hash, String signatureBase64) {

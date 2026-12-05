@@ -70,7 +70,7 @@ countersign/
 │       ├── model/                  # ToolInvocation, Decision, PolicyMatch, Receipt...
 │       ├── policy/                 # Policy, PolicyEngine, condition evaluation
 │       ├── receipt/                # Receipt building, hash chaining, signing
-│       └── spi/                    # Ports: AuditSink, ApprovalGateway, Redactor, ReceiptSigner, DecisionListener, PrincipalResolver
+│       └── spi/                    # Ports: AuditSink, ApprovalGateway, Redactor, ReceiptSigner, DecisionListener, PrincipalResolver, CheckpointSink
 ├── countersign-spring-ai/             # Adapters: wraps ToolCallback / ToolCallbackProvider
 ├── countersign-spring-boot-starter/   # Auto-configuration + @ConfigurationProperties
 ├── countersign-audit-jdbc/            # AuditSink implementation (PostgreSQL, append-only)
@@ -134,6 +134,9 @@ Agent (ChatClient) ──► GuardedToolCallback.call(input, ctx)               
   rule ids (ADR 0015), observed decision (ADR 0016), approval outcome and approver (ADR 0008), timestamp,
   `previousHash`, `hash`, `signature`.
   Fields added after 0.1.0 are left out of the hashed JSON when empty, so 0.1.0 receipts keep verifying.
+- `Checkpoint` (record): stream id, last sequence, that receipt's hash, timestamp, signature (ADR 0017). Published by
+  the starter to a `CheckpointSink` outside the audit store, off the tool call path; a failure is logged and counted,
+  never refuses a call. `ReceiptVerifier.verify(streamId, receipts, checkpoints)` detects deleted tails and streams.
 
 ### Integration points (spring-ai module)
 
@@ -194,7 +197,8 @@ references, no bean access, no method invocation on arbitrary types)**. Never us
    failed write after the decision must surface as a metric and log error (and, with
    `countersign.audit.strict=true`, fail the call).
 7. **Tamper evidence.** Receipts are hash-chained per stream (SHA-256 of canonical JSON +
-   previous hash) and signed with Ed25519 (`java.security`, no extra crypto dependency).
+   previous hash) and signed with Ed25519 (`java.security`, no extra crypto dependency). Signed checkpoints of each
+   stream's head, kept outside the audit store, detect deleted tails and deleted streams (ADR 0017).
 
 ## Commands
 
@@ -224,6 +228,8 @@ Integration tests that need PostgreSQL use Testcontainers; Docker must be runnin
   `countersign.monitored` (counter, tags `tool`, `decision`, `policy`, `basis` of the observed decision),
   `countersign.audit.failures` (counter, tags `tool`, `stage`: `receipt`, `sink` or `redaction`).
   They are published by a `DecisionListener` (ADR 0011); tag values must stay bounded.
+  `countersign.checkpoints` (counter, tag `outcome`: `published` or `failed`) is published by the starter's
+  checkpoint publisher, not by a `DecisionListener` (ADR 0017).
 
 ## Testing rules
 
