@@ -36,7 +36,9 @@ signature: a policy decision, a human approval when needed, and an Ed25519-signe
 
 Pre-alpha, released on Maven Central. `0.1.0` shipped the MVP (see "MVP scope" below); `0.2.0` added redaction of
 tool arguments and results (ADR 0015), the principal from Spring Security (ADR 0014) and Spring AI 2.1 tool call
-confirmation (ADR 0013). `CHANGELOG.md` lists what each release adds; `main` builds the next `-SNAPSHOT`.
+confirmation (ADR 0013); `0.3.0` added monitor mode (ADR 0016), signed checkpoints that detect deleted receipts
+(ADR 0017) and verification with several keys for key rotation (ADR 0018). `CHANGELOG.md` lists what each release
+adds; `main` builds the next `-SNAPSHOT`.
 
 Public APIs may still change before `1.0`, but every change to a public type must be deliberate (see "Public API
 rules"). Released data must keep working: receipts signed by an earlier release keep verifying, and a schema change
