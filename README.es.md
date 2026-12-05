@@ -254,16 +254,39 @@ carácter.
 no se pueden verificar después de reiniciar. Genera claves reales una vez y pásalas como secretos:
 
 ```bash
-openssl genpkey -algorithm ed25519 -outform DER | base64 -w0   # COUNTERSIGN_SIGNING_KEY
-openssl rand -base64 32                                         # COUNTERSIGN_ARGS_HMAC_KEY
+SIGNING_KEY=$(openssl genpkey -algorithm ed25519 -outform DER | base64 -w0)
+echo "$SIGNING_KEY"                                                                  # COUNTERSIGN_SIGNING_KEY
+echo "$SIGNING_KEY" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 -w0
+                                                                                      # COUNTERSIGN_VERIFICATION_KEY
+openssl rand -base64 32                                                              # COUNTERSIGN_ARGS_HMAC_KEY
 ```
 
 ```yaml
 countersign:
   receipts:
     signing-key: ${COUNTERSIGN_SIGNING_KEY}
+    verification-key: ${COUNTERSIGN_VERIFICATION_KEY}   # opcional: se comprueba al arrancar y se registra su huella
     args-hmac-key: ${COUNTERSIGN_ARGS_HMAC_KEY}
 ```
+
+La clave de verificación es pública: dásela a quien audite los recibos. Si la configuras, el arranque falla cuando no
+corresponde a la clave de firma, y se registra su huella (`Countersign receipts are signed with the key whose
+fingerprint is ...`), así sabes qué clave usa cada instancia.
+
+**Rotar claves.** Cada instancia empieza un stream de recibos nuevo, así que una clave nueva nunca se mezcla con la
+anterior dentro de un stream ([ADR 0018](docs/adr/0018-key-rotation.md)). Para rotar: genera un par nuevo, añade la
+clave pública nueva al conjunto de los auditores y despliega con las claves nuevas. Conserva cada clave pública
+antigua mientras conserves los recibos que firmó. Un solo verificador revisa todo el almacén:
+
+```java
+ReceiptVerifier verifier = ReceiptVerifier.fromX509Base64(oldPublicKey, newPublicKey);
+```
+
+Si una clave pudo filtrarse, rota de inmediato. Cualquier clave del conjunto puede firmar recibos que verifican, así
+que para la clave filtrada confía solo en lo que prueban los checkpoints: los recibos cubiertos por un checkpoint que
+el testigo recibió antes de la filtración (según la hora de recepción del propio testigo, no el timestamp del
+checkpoint) siguen probados. Los recibos posteriores firmados con ella, y los streams sin un checkpoint así, no se
+pueden distinguir de falsificaciones; dilo en la auditoría.
 
 **Guardar los recibos.** Por defecto los recibos se guardan en memoria, y se avisa al arrancar. Para guardarlos en
 PostgreSQL (14 o posterior), añade el módulo JDBC junto al starter. Si la aplicación tiene un `DataSource`, se usa

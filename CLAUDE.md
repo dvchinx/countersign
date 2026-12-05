@@ -161,6 +161,7 @@ countersign:
   default-decision: deny          # fail closed
   receipts:
     signing-key: ${COUNTERSIGN_SIGNING_KEY}   # Ed25519 private key (PKCS#8, base64)
+    verification-key: ${COUNTERSIGN_VERIFICATION_KEY}  # optional public key (X.509, base64), checked at startup
     args-hmac-key: ${COUNTERSIGN_ARGS_HMAC_KEY}  # >= 32 random bytes, base64; keep it out of the audit store
   policies:
     - id: no-destructive-sql
@@ -199,6 +200,7 @@ references, no bean access, no method invocation on arbitrary types)**. Never us
 7. **Tamper evidence.** Receipts are hash-chained per stream (SHA-256 of canonical JSON +
    previous hash) and signed with Ed25519 (`java.security`, no extra crypto dependency). Signed checkpoints of each
    stream's head, kept outside the audit store, detect deleted tails and deleted streams (ADR 0017).
+   `ReceiptVerifier` trusts a set of public keys, so key rotation never needs a format change (ADR 0018).
 
 ## Commands
 

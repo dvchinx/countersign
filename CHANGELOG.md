@@ -34,6 +34,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the head; `CheckpointJson.write` gives a checkpoint's JSON line.
 - `countersign.checkpoints` counter (tag `outcome`: `published` or `failed`).
 - `CheckpointSinkContract` in `countersign-test`, the tests a new `CheckpointSink` must pass.
+- Key rotation ([ADR 0018](docs/adr/0018-key-rotation.md)). `ReceiptVerifier` trusts a set of public keys
+  (`new ReceiptVerifier(Collection<PublicKey>)`, `ReceiptVerifier.fromX509Base64(String...)`), so one verifier checks
+  an audit store signed by several keys, including a key change in the middle of a stream. The receipt format and
+  `ReceiptSigner` do not change. `ReceiptVerifier.publicKey(String)` reads an X.509 Base64 key, and
+  `ReceiptVerifier.fingerprint(PublicKey)` names one by the first 16 hex characters of its SHA-256.
+- `countersign.receipts.verification-key` (optional, X.509, Base64): startup checks that it matches the signing key,
+  for a signer bean of your own too, fails if not, and logs its fingerprint. A key generated at startup is logged
+  with its fingerprint.
 - Monitor mode ([ADR 0016](docs/adr/0016-monitor-mode.md)). `countersign.mode: monitor` evaluates and records every
   policy without blocking any call, so a team can put Countersign in production and see what its policies would do
   before they can break anything. `countersign.policies[n].mode` (`enforce` or `monitor`) overrides it per policy:

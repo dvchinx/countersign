@@ -3,10 +3,14 @@ package io.github.dvchinx.countersign.autoconfigure;
 import io.github.dvchinx.countersign.core.receipt.ArgumentsHmac;
 import io.github.dvchinx.countersign.core.receipt.Ed25519ReceiptSigner;
 import io.github.dvchinx.countersign.core.receipt.ReceiptException;
+import io.github.dvchinx.countersign.core.receipt.ReceiptVerifier;
+import io.github.dvchinx.countersign.core.spi.ReceiptSigner;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PublicKey;
 import java.security.SecureRandom;
+import java.security.Signature;
 import java.util.Base64;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -32,9 +36,56 @@ final class ReceiptKeys {
                 + " cannot be verified after a restart. Set it (Ed25519, PKCS#8, Base64) in production.");
         // A public key is not secret; logging it lets a developer verify receipts from this run.
         LOG.info(
-                "Countersign receipt verification key for this run (X.509, Base64): {}",
+                "Countersign receipt verification key for this run (X.509, Base64, fingerprint {}): {}",
+                ReceiptVerifier.fingerprint(keys.getPublic()),
                 Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
         return new Ed25519ReceiptSigner(keys.getPrivate());
+    }
+
+    /**
+     * Checks that the configured verification key verifies what the signer signs, and logs its fingerprint (ADR
+     * 0018). Works with any {@link ReceiptSigner}, a KMS-backed one included: it signs one random challenge.
+     *
+     * @throws ReceiptException if the key cannot be read, or does not match the signer
+     */
+    static void checkVerificationKey(ReceiptSigner signer, @Nullable String configuredKey) {
+        if (configuredKey == null || configuredKey.isBlank()) {
+            return;
+        }
+        PublicKey publicKey;
+        try {
+            publicKey = ReceiptVerifier.publicKey(configuredKey);
+        } catch (ReceiptException e) {
+            throw new ReceiptException(
+                    "countersign.receipts.verification-key is not a valid Ed25519 public key (X.509, Base64)", e);
+        }
+        byte[] challenge = new byte[32];
+        new SecureRandom().nextBytes(challenge);
+        byte[] signed;
+        try {
+            signed = signer.sign(challenge.clone());
+        } catch (RuntimeException e) {
+            throw new ReceiptException(
+                    "countersign.receipts.verification-key could not be checked: the receipt signer failed", e);
+        }
+        if (signed == null || !matches(publicKey, challenge, signed)) {
+            throw new ReceiptException("countersign.receipts.verification-key does not match the key that signs"
+                    + " receipts: no auditor holding it could verify them. Set it to the signing key's public key");
+        }
+        LOG.info(
+                "Countersign receipts are signed with the key whose fingerprint is {}",
+                ReceiptVerifier.fingerprint(publicKey));
+    }
+
+    private static boolean matches(PublicKey publicKey, byte[] challenge, byte[] signed) {
+        try {
+            Signature signature = Signature.getInstance("Ed25519");
+            signature.initVerify(publicKey);
+            signature.update(challenge);
+            return signature.verify(signed);
+        } catch (GeneralSecurityException e) {
+            return false;
+        }
     }
 
     static ArgumentsHmac argumentsHmac(@Nullable String configuredKey) {
