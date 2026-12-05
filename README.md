@@ -51,7 +51,7 @@ Try it yourself in two minutes, with no API key and no Docker: `./mvnw -pl examp
 
 ## Quickstart
 
-> **Pre-alpha:** the latest release is `0.2.0`. APIs may still change before `1.0`; every breaking change is listed
+> **Pre-alpha:** the latest release is `0.3.0`. APIs may still change before `1.0`; every breaking change is listed
 > in the [CHANGELOG](CHANGELOG.md), with what to do when you upgrade.
 
 **1. Add the starter**
@@ -60,7 +60,7 @@ Try it yourself in two minutes, with no API key and no Docker: `./mvnw -pl examp
 <dependency>
   <groupId>io.github.dvchinx</groupId>
   <artifactId>countersign-spring-boot-starter</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
@@ -296,11 +296,17 @@ used automatically, and the `countersign_receipt` table is created at startup if
 
 The table only accepts inserts: triggers reject `UPDATE`, `DELETE` and `TRUNCATE`. If you manage the schema with
 Flyway or Liquibase, copy `schema-postgresql.sql` from the jar and set
-`countersign.audit.jdbc.initialize-schema=false`. Upgrading from 0.1.0 adds a `redactions` column: with
-`initialize-schema=true` it is added at startup; otherwise add this migration first, or every insert fails:
+`countersign.audit.jdbc.initialize-schema=false`. Upgrading adds columns: with `initialize-schema=true` they are
+added at startup; otherwise run the migrations for the versions you skip first, or every insert fails (they are also
+`JdbcAuditSink.ADD_REDACTIONS_COLUMN` and `JdbcAuditSink.ADD_OBSERVED_COLUMNS`):
 
 ```sql
+-- from 0.1.0 (redaction, ADR 0015)
 ALTER TABLE countersign_receipt ADD COLUMN IF NOT EXISTS redactions text[] NOT NULL DEFAULT '{}';
+-- from 0.1.0 or 0.2.0 (monitor mode, ADR 0016)
+ALTER TABLE countersign_receipt ADD COLUMN IF NOT EXISTS observed_decision text,
+    ADD COLUMN IF NOT EXISTS observed_basis text, ADD COLUMN IF NOT EXISTS observed_policy text,
+    ADD COLUMN IF NOT EXISTS observed_reason text;
 ```
 
 To check a stream later:
