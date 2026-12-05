@@ -386,6 +386,9 @@ public class CountersignProperties {
         /** Id of this instance's receipt stream. Defaults to the application name plus a random suffix. */
         private @Nullable String streamId;
 
+        /** Signed checkpoints of the stream's head, which detect deleted receipts and streams (ADR 0017). */
+        private final Checkpoints checkpoints = new Checkpoints();
+
         public @Nullable String getSigningKey() {
             return signingKey;
         }
@@ -408,6 +411,45 @@ public class CountersignProperties {
 
         public void setStreamId(@Nullable String streamId) {
             this.streamId = streamId;
+        }
+
+        public Checkpoints getCheckpoints() {
+            return checkpoints;
+        }
+    }
+
+    /**
+     * Checkpoints: the stream's last sequence and hash, signed and published to a {@code CheckpointSink} outside the
+     * audit store, so that deleting the last receipts of a stream, or a whole stream, is detected (ADR 0017).
+     */
+    public static class Checkpoints {
+
+        /**
+         * Publish checkpoints. When false, deleted receipts at the end of a stream, and deleted streams, cannot be
+         * detected, and startup warns about it.
+         */
+        private boolean enabled = true;
+
+        /**
+         * How often to publish a checkpoint when the stream has moved. Receipts newer than the last checkpoint are not
+         * protected, so this bounds what an instance that crashes can lose without detection.
+         */
+        private Duration interval = Duration.ofMinutes(1);
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public Duration getInterval() {
+            return interval;
+        }
+
+        public void setInterval(Duration interval) {
+            this.interval = interval;
         }
     }
 

@@ -29,7 +29,22 @@ public sealed interface VerificationResult permits VerificationResult.Valid, Ver
         /** The stored hash does not match the receipt's content: a field was edited. */
         HASH_MISMATCH,
         /** The signature does not match the hash for the given public key. */
-        BAD_SIGNATURE
+        BAD_SIGNATURE,
+        /**
+         * A checkpoint's signature does not match the given public key, so it says nothing about the stream. Reported
+         * before anything the checkpoint would show, because an unsigned checkpoint cannot prove a truncation.
+         */
+        BAD_CHECKPOINT_SIGNATURE,
+        /**
+         * The stream has another receipt at a checkpoint's sequence than the one the checkpoint recorded: the stream
+         * was rewritten from there, which needs the signing key (ADR 0017, ADR 0018).
+         */
+        CHECKPOINT_MISMATCH,
+        /**
+         * The stream ends before a checkpoint's sequence: its last receipts were deleted, or the whole stream was
+         * (ADR 0017).
+         */
+        TRUNCATED
     }
 
     /**
@@ -41,6 +56,9 @@ public sealed interface VerificationResult permits VerificationResult.Valid, Ver
 
     /**
      * The first receipt that did not check out. Receipts after it were not checked.
+     *
+     * <p>For a checkpoint problem, {@code index} is the position of the receipt at the checkpoint's sequence, or the
+     * size of the list when the stream does not reach it, and {@code sequence} is the checkpoint's.
      *
      * @param index the position of the receipt in the list that was verified
      * @param sequence the sequence stored in that receipt

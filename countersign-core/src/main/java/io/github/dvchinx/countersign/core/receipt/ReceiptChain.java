@@ -1,6 +1,7 @@
 package io.github.dvchinx.countersign.core.receipt;
 
 import io.github.dvchinx.countersign.core.model.ApprovalOutcome;
+import io.github.dvchinx.countersign.core.model.Checkpoint;
 import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.EvaluationResult;
 import io.github.dvchinx.countersign.core.model.ObservedDecision;
@@ -8,6 +9,7 @@ import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.model.ToolInvocation;
 import io.github.dvchinx.countersign.core.spi.ReceiptSigner;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -225,6 +227,47 @@ public final class ReceiptChain {
     }
 
     /**
+     * Takes a signed checkpoint of the stream's head: its last sequence and that receipt's hash, or sequence
+     * {@code 0} and {@link Receipt#GENESIS_HASH} before the first receipt (ADR 0017).
+     *
+     * <p>The head is read under the chain's lock, and signed after it is released, so a slow signer (a remote KMS)
+     * never holds up a tool call. Receipts appended meanwhile are covered by the next checkpoint.
+     *
+     * @return the signed checkpoint
+     * @throws ReceiptException if signing fails
+     */
+    public Checkpoint checkpoint() {
+        long sequence;
+        String hash;
+        lock.lock();
+        try {
+            sequence = lastSequence;
+            hash = lastHash;
+        } finally {
+            lock.unlock();
+        }
+        Instant timestamp = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+        byte[] signed = CheckpointJson.sha256(streamId, sequence, hash, timestamp);
+        String signature = Base64.getEncoder().encodeToString(sign(signed));
+        return new Checkpoint(streamId, sequence, hash, timestamp, signature);
+    }
+
+    /**
+     * Returns the sequence of the stream's last receipt, so that a caller can tell whether the head has moved
+     * without signing a checkpoint.
+     *
+     * @return the last sequence, or {@code 0} before the first receipt
+     */
+    public long sequence() {
+        lock.lock();
+        try {
+            return lastSequence;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * Returns the id of this chain's stream.
      *
      * @return the stream id
@@ -238,10 +281,10 @@ public final class ReceiptChain {
         try {
             signature = signer.sign(hash.clone());
         } catch (RuntimeException e) {
-            throw new ReceiptException("Signing the receipt failed", e);
+            throw new ReceiptException("Signing failed", e);
         }
         if (signature == null || signature.length == 0) {
-            throw new ReceiptException("The receipt signer returned no signature");
+            throw new ReceiptException("The signer returned no signature");
         }
         return signature;
     }

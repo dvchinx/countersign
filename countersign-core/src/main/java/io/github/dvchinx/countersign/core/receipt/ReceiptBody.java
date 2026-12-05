@@ -50,6 +50,11 @@ record ReceiptBody(
     private static final DateTimeFormatter TIMESTAMP =
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
+    /** Writes a timestamp as receipts and checkpoints store it: UTC, always three fraction digits. */
+    static String timestamp(Instant instant) {
+        return TIMESTAMP.format(instant);
+    }
+
     static ReceiptBody of(Receipt receipt) {
         return new ReceiptBody(
                 receipt.streamId(),
@@ -87,7 +92,7 @@ record ReceiptBody(
                 .put("approver", nullable(approver))
                 .put("principal", nullable(principal))
                 .put("conversationId", nullable(conversationId))
-                .put("timestamp", TIMESTAMP.format(timestamp))
+                .put("timestamp", timestamp(timestamp))
                 .put("previousHash", previousHash);
         // Added after 0.1.0: written only when not empty (see the class comment).
         if (!redactions.isEmpty()) {
