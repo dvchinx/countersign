@@ -91,3 +91,13 @@ Documented in the README:
   normal verification speed does not change.
 - `countersign.receipts.verification-key` is a new, optional property. Without it, startup behaves as today, minus
   the fingerprint for a configured key.
+
+## Implementation notes
+
+- `ReceiptVerifier.fingerprint(PublicKey)` computes the fingerprint, and `ReceiptVerifier.publicKey(String)` reads an
+  X.509 Base64 key, so auditors name and load keys the same way the starter does.
+- The verifier remembers which key matched last for the length of one `verify` call only, so a single instance stays
+  safe to share between threads.
+- The startup check signs one random 32-byte challenge with the application's `ReceiptSigner` bean, whatever it is,
+  and verifies it with `verification-key`. A signer that fails the check (a KMS that does not answer) fails startup
+  too, but only when `verification-key` is set.

@@ -39,8 +39,9 @@ class CountersignFailureAnalyzer extends AbstractFailureAnalyzer<CountersignExce
         }
         return new FailureAnalysis(
                 "Countersign could not start: " + cause.getMessage(),
-                "Check the countersign.receipts.* keys: signing-key must be an Ed25519 private key (PKCS#8, Base64)"
-                        + " and args-hmac-key at least 32 random bytes (Base64).",
+                "Check the countersign.receipts.* keys: signing-key must be an Ed25519 private key (PKCS#8, Base64),"
+                        + " verification-key, if set, its public key (X.509, Base64), and args-hmac-key at least 32"
+                        + " random bytes (Base64).",
                 cause);
     }
 }

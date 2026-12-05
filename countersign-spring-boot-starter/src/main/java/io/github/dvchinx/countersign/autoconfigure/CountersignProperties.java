@@ -378,6 +378,13 @@ public class CountersignProperties {
         private @Nullable String signingKey;
 
         /**
+         * Ed25519 public key that matches the signing key, X.509 DER encoded as Base64. Optional. When set, startup
+         * checks that it verifies what the signer signs, and fails if not, and logs its fingerprint, so an operator can
+         * tell which key an instance uses (ADR 0018).
+         */
+        private @Nullable String verificationKey;
+
+        /**
          * Secret for the keyed hash of tool arguments stored in receipts, at least 32 bytes, Base64. When unset, a
          * key is generated at startup. Keep it out of the audit store.
          */
@@ -395,6 +402,14 @@ public class CountersignProperties {
 
         public void setSigningKey(@Nullable String signingKey) {
             this.signingKey = signingKey;
+        }
+
+        public @Nullable String getVerificationKey() {
+            return verificationKey;
+        }
+
+        public void setVerificationKey(@Nullable String verificationKey) {
+            this.verificationKey = verificationKey;
         }
 
         public @Nullable String getArgsHmacKey() {

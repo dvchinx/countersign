@@ -250,16 +250,38 @@ dotted names some MCP servers use, and `*` in a glob matches any characters.
 from that run cannot be verified after a restart. Generate real keys once and pass them as secrets:
 
 ```bash
-openssl genpkey -algorithm ed25519 -outform DER | base64 -w0   # COUNTERSIGN_SIGNING_KEY
-openssl rand -base64 32                                         # COUNTERSIGN_ARGS_HMAC_KEY
+SIGNING_KEY=$(openssl genpkey -algorithm ed25519 -outform DER | base64 -w0)
+echo "$SIGNING_KEY"                                                                  # COUNTERSIGN_SIGNING_KEY
+echo "$SIGNING_KEY" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 -w0
+                                                                                      # COUNTERSIGN_VERIFICATION_KEY
+openssl rand -base64 32                                                              # COUNTERSIGN_ARGS_HMAC_KEY
 ```
 
 ```yaml
 countersign:
   receipts:
     signing-key: ${COUNTERSIGN_SIGNING_KEY}
+    verification-key: ${COUNTERSIGN_VERIFICATION_KEY}   # optional: checked at startup, fingerprint logged
     args-hmac-key: ${COUNTERSIGN_ARGS_HMAC_KEY}
 ```
+
+The verification key is public: give it to whoever audits receipts. With it set, startup fails if it does not match
+the signing key, and logs its fingerprint (`Countersign receipts are signed with the key whose fingerprint is ...`),
+so you can tell which key each instance uses.
+
+**Rotating keys.** Each instance starts a new receipt stream, so a new key never mixes with the old one in a stream
+([ADR 0018](docs/adr/0018-key-rotation.md)). To rotate: generate a new pair, add the new public key to the auditors'
+set, and deploy with the new keys. Keep each old public key for as long as you keep the receipts it signed. One
+verifier checks the whole store:
+
+```java
+ReceiptVerifier verifier = ReceiptVerifier.fromX509Base64(oldPublicKey, newPublicKey);
+```
+
+If a key may have leaked, rotate at once. Every key in the set can sign receipts that verify, so for the leaked key
+only trust what checkpoints prove: receipts covered by a checkpoint the witness received before the leak (going by
+the witness's own receive time, not the checkpoint's timestamp) are still proven. Later receipts signed with it, and
+streams with no such checkpoint, cannot be told apart from forgeries; say so in the audit.
 
 **Storing receipts.** Receipts are kept in memory by default, and startup warns about it. To keep them in
 PostgreSQL (14 or later), add the JDBC module next to the starter. With a `DataSource` in the application, it is

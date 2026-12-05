@@ -129,6 +129,7 @@ public class CountersignAutoConfiguration {
                 ReceiptSigner signer,
                 ArgumentsHmac argumentsHmac,
                 Environment environment) {
+            ReceiptKeys.checkVerificationKey(signer, properties.getReceipts().getVerificationKey());
             String streamId = properties.getReceipts().getStreamId();
             if (streamId == null || streamId.isBlank()) {
                 // One stream per running instance: two instances must never extend the same chain.
