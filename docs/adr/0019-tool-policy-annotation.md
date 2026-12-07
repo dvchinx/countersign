@@ -66,8 +66,11 @@ be added later if teams ask.
 - `@ToolPolicy(id = "...")` in `io.github.dvchinx.countersign.springai.annotation`, on methods, repeatable
   (`@ToolPolicy(id = "a") @ToolPolicy(id = "b")`), runtime retention.
 - Each binding adds the tool's name (`@Tool(name = ...)`, or the method name, as for `@RequiresApproval`) as an exact
-  target of the named policy. Bindings are found together with `@RequiresApproval`, in one pass over the same packages
-  (the application's auto-configuration packages plus `countersign.annotation-packages`), by reading class files.
+  target of the named policy. Bindings are found together with `@RequiresApproval`, over the same packages (the
+  application's auto-configuration packages plus `countersign.annotation-packages`), by reading class files with the
+  same scanning code, so both annotations agree on a tool's name. (Amended with the implementation: this was "in one
+  pass". Each annotation reads the class files once, because `RequiresApprovalPolicies.scan` and
+  `ToolPolicyBindings.scan` are separate public methods; one pass would need a third public type that returns both.)
 - The named policy can be a configured policy (`countersign.policies`) or a `Policy` bean. It keeps everything else.
   A policy may now have no `tools` in configuration if at least one `@ToolPolicy` names it; one with neither stops
   startup, as today.

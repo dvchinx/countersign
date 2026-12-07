@@ -70,7 +70,7 @@ class RequiresApprovalAutoConfigurationTest {
             assertThat(model.toolResult()).contains("REFUSED", "Moves real money");
             assertThat(onlyReceipt(context).matchedPolicies()).containsExactly("requires-approval.payments.transfer");
             assertThat(onlyReceipt(context).approval()).isEqualTo(ApprovalOutcome.UNAVAILABLE);
-            assertThat(output).contains("2 policies (1 from @RequiresApproval)");
+            assertThat(output).contains("2 policies (1 from @RequiresApproval, 0 bound by @ToolPolicy)");
         });
     }
 

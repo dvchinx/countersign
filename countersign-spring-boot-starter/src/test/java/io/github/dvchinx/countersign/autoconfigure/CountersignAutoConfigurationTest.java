@@ -68,7 +68,7 @@ class CountersignAutoConfigurationTest {
             });
             assertThat(output)
                     .contains(
-                            "Countersign is active in ENFORCE mode: 0 policies (0 from @RequiresApproval), default decision DENY");
+                            "Countersign is active in ENFORCE mode: 0 policies (0 from @RequiresApproval, 0 bound by @ToolPolicy), default decision DENY");
         });
     }
 
