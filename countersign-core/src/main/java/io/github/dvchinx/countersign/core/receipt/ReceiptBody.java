@@ -1,5 +1,6 @@
 package io.github.dvchinx.countersign.core.receipt;
 
+import io.github.dvchinx.countersign.core.internal.CanonicalJson;
 import io.github.dvchinx.countersign.core.model.ApprovalOutcome;
 import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.EvaluationResult;

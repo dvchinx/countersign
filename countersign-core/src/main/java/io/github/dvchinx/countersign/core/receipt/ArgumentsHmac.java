@@ -1,5 +1,6 @@
 package io.github.dvchinx.countersign.core.receipt;
 
+import io.github.dvchinx.countersign.core.internal.CanonicalJson;
 import io.github.dvchinx.countersign.core.model.JsonObject;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;

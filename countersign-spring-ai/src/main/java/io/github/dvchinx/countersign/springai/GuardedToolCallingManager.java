@@ -25,7 +25,7 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  * {@linkplain GuardedToolCallback guarded} versions, then the wrapped manager runs as usual: tool call limits,
  * observations and exception handling stay Spring AI's. Tools found through the manager's
  * {@code ToolCallbackResolver} fallback are not in the options; guard the resolver as well with
- * {@link GuardedToolCallbackResolver} (the {@link CountersignToolCallingBeanPostProcessor} does both).
+ * {@link GuardedToolCallbackResolver} (the Countersign starter does both).
  *
  * <p>The guard is looked up on each execution, through a supplier, so that this decorator can be created early in the
  * application context without forcing the policy engine and keys to be created with it. If the guard cannot be
@@ -33,8 +33,8 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  *
  * <p><b>Spring AI 2.1 tool call confirmation.</b> Spring AI 2.1 can pause a batch of tool calls until a person
  * decides on them, and resumes it through a third {@code executeToolCalls} method that takes the decisions. That
- * method's type does not exist in Spring AI 2.0, so this class cannot override it. {@link #guard} and the
- * {@link CountersignToolCallingBeanPostProcessor} therefore return a subclass, compiled against Spring AI 2.1, when
+ * method's type does not exist in Spring AI 2.0, so this class cannot override it. The {@code guard} methods, which
+ * the starter uses too, therefore return a subclass, compiled against Spring AI 2.1, when
  * the application runs on 2.1 or later: it guards the resumed calls exactly like the others, so a policy that denies
  * a call wins over a person who allowed it. On Spring AI 2.0 that subclass is never loaded. An instance created with
  * the constructor cannot resume: on 2.1 the resume fails with Spring AI's {@code UnsupportedOperationException} and no
@@ -80,6 +80,22 @@ public class GuardedToolCallingManager implements ToolCallingManager {
     public static ToolCallingManager guard(ToolCallingManager manager, ToolCallGuard guard) {
         Objects.requireNonNull(guard, "guard");
         return manager instanceof GuardedToolCallingManager ? manager : create(manager, () -> guard);
+    }
+
+    /**
+     * Wraps a manager with a guard that is looked up on each execution, for a guard that does not exist yet when the
+     * manager is wrapped, such as a bean resolved on first use. Like {@link #guard(ToolCallingManager, ToolCallGuard)},
+     * the result can resume calls paused for confirmation on Spring AI 2.1.
+     *
+     * <p>If the supplier returns {@code null} or throws, the call fails and no tool runs.
+     *
+     * @param manager the manager that actually runs tools
+     * @param guard supplies the guard; called on every execution
+     * @return the guarded manager; the same instance if it is already guarded
+     */
+    public static ToolCallingManager guard(ToolCallingManager manager, Supplier<ToolCallGuard> guard) {
+        Objects.requireNonNull(guard, "guard");
+        return manager instanceof GuardedToolCallingManager ? manager : create(manager, guard);
     }
 
     /**

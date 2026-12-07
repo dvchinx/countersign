@@ -1,4 +1,4 @@
-package io.github.dvchinx.countersign.core.receipt;
+package io.github.dvchinx.countersign.core.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

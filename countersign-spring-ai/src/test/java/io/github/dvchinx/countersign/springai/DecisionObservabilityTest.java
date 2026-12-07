@@ -9,6 +9,7 @@ import io.github.dvchinx.countersign.core.model.ToolInvocation;
 import io.github.dvchinx.countersign.core.receipt.Ed25519ReceiptSigner;
 import io.github.dvchinx.countersign.core.spi.AuditSink;
 import io.github.dvchinx.countersign.core.spi.ReceiptSigner;
+import io.github.dvchinx.countersign.springai.internal.CountersignToolCallingBeanPostProcessor;
 import io.github.dvchinx.countersign.springai.micrometer.MicrometerDecisionListener;
 import io.github.dvchinx.countersign.springai.micrometer.ObservationDecisionListener;
 import io.micrometer.common.KeyValue;

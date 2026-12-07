@@ -70,8 +70,11 @@ These are the reasons people can trust the library. A PR that breaks one will no
 - JSpecify nullness: `@NullMarked` packages, `@Nullable` where needed.
 - Domain errors extend `CountersignException`. A raw exception must never reach the model as a stack trace.
 - Logging through SLF4J, never with argument values. Metric tag values must stay bounded.
-- Public API is everything in `core.model`, `core.spi`, the annotations and the `countersign.*` properties. Anything
-  else is package-private or in an `internal` package. Breaking the public API needs an ADR and a CHANGELOG entry
+- Public API is every public type outside a package named `internal`, in the published modules, plus the
+  `countersign.*` properties ([ADR 0020](docs/adr/0020-public-api-for-1.0.md)). A type users do not need is
+  package-private, or goes in an `internal` package when another module of the project calls it; that package's
+  `package-info.java` says "Not public API". `PublicApiArchitectureTest` checks that no API type exposes an internal
+  one. Breaking the public API needs an ADR and a CHANGELOG entry
   under "Breaking".
 
 ## Tests

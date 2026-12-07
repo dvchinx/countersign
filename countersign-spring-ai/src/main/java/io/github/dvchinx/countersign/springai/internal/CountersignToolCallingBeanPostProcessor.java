@@ -1,6 +1,8 @@
-package io.github.dvchinx.countersign.springai;
+package io.github.dvchinx.countersign.springai.internal;
 
 import io.github.dvchinx.countersign.core.guard.ToolCallGuard;
+import io.github.dvchinx.countersign.springai.GuardedToolCallbackResolver;
+import io.github.dvchinx.countersign.springai.GuardedToolCallingManager;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,7 +52,7 @@ public final class CountersignToolCallingBeanPostProcessor implements BeanPostPr
                     "Countersign guards tool calls run by '{}' ({})",
                     beanName,
                     bean.getClass().getSimpleName());
-            return GuardedToolCallingManager.create(manager, guard::getObject);
+            return GuardedToolCallingManager.guard(manager, guard::getObject);
         }
         if (bean instanceof ToolCallbackResolver resolver && !(bean instanceof GuardedToolCallbackResolver)) {
             LOG.debug("Countersign guards tools resolved by '{}'", beanName);

@@ -14,6 +14,10 @@
     <name>Countersign Spring AI</name>
     <description>Spring AI adapter: GuardedToolCallback and automatic wrapping of tool callbacks, including MCP tools.</description>
 
+    <properties>
+        <automatic-module-name>io.github.dvchinx.countersign.springai</automatic-module-name>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.github.dvchinx</groupId>
