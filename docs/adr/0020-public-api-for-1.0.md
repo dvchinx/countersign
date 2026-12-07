@@ -98,9 +98,9 @@ runs is guarded and nothing wraps providers any more. For a `ChatClient` built b
   can bind it: the properties are API, not the Java type.
 - **Module names:** each published jar sets `Automatic-Module-Name` to its root package:
   `io.github.dvchinx.countersign.core`, `.springai`, `.autoconfigure`, `.audit.jdbc` and `.test`.
-- **Enforced by tests:** an ArchUnit test in each published module fails when an API type exposes an `internal` type
-  in a public or protected signature, or when a package named `internal` lacks a `package-info.java` that says it is
-  not API. japicmp (issue #37) excludes `**.internal.**`.
+- **Enforced by tests:** an ArchUnit test fails when an API type exposes an `internal` type in a public or protected
+  signature, and another when a package named `internal` lacks a `package-info.java` that says it is not API. They
+  run in the starter, whose test class path holds every published module. japicmp (issue #37) excludes `**.internal.**`.
 - `CLAUDE.md` ("Public API rules") and `CONTRIBUTING.md` state the rule.
 
 ### Not in this ADR
