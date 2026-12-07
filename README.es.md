@@ -138,7 +138,9 @@ filtro de contenido, no en lugar de uno.
   también en llamadas aprobadas ([ADR 0015](docs/adr/0015-redaction.md)).
 - **Políticas declarativas:** globs de herramientas (`db_*`), prioridades y condiciones escritas en un
   SpEL aislado (`SimpleEvaluationContext`: sin referencias a tipos, sin acceso a beans, sin llamadas a métodos arbitrarios).
-- **Anotaciones:** `@RequiresApproval` en tus métodos `@Tool`. `@ToolPolicy(id = "...")` está previsto.
+- **Anotaciones:** `@RequiresApproval` en tus métodos `@Tool`, y `@ToolPolicy(id = "...")` para ligar una herramienta
+  a una política configurada, de modo que renombrar la herramienta no la deje sin política
+  ([ADR 0019](docs/adr/0019-tool-policy-annotation.md)).
 - **Humano en el ciclo:** un `ApprovalGateway` intercambiable. Countersign espera hasta un plazo, deniega si nadie responde y guarda en el recibo quién aprobó.
 - **Quién lo pidió:** con Spring Security, el usuario autenticado es el principal de la llamada, en las políticas
   (`#principal`) y en el recibo, sin escribir código. Cualquier otra fuente se conecta con `PrincipalResolver`.
@@ -209,7 +211,7 @@ Todas las propiedades viven bajo `countersign.*`. Para empezar solo necesitas `p
 | `countersign.audit.in-memory-capacity` | `10000` | Recibos que guarda el sink en memoria por defecto. |
 | `countersign.audit.jdbc.initialize-schema` | `true` | Con `countersign-audit-jdbc`: crea la tabla de recibos al arrancar si no existe. |
 | `countersign.approval.timeout` | `2m` | Cuánto espera una llamada la respuesta de una persona antes de denegarse. |
-| `countersign.annotation-packages` | | Paquetes extra donde buscar `@RequiresApproval`; los paquetes de tu aplicación se escanean siempre. |
+| `countersign.annotation-packages` | | Paquetes extra donde buscar `@RequiresApproval` y `@ToolPolicy`; los paquetes de tu aplicación se escanean siempre. |
 
 Una política o regla de redacción rota (sin herramientas, SpEL inválido, id duplicado, redactor desconocido, patrón
 inválido) detiene la aplicación al arrancar con un mensaje que nombra la propiedad. Una errata nunca deja una herramienta sin proteger en silencio.
@@ -375,6 +377,32 @@ ganando, y si no hay ninguna política configurada para la herramienta, se puede
 `deny` por defecto. Countersign encuentra la anotación al arrancar escaneando los paquetes de tu aplicación, así que
 también funciona con objetos de herramientas que no son beans (`.tools(new BankTools())`). En un método sin `@Tool`,
 detiene la aplicación en lugar de no hacer nada.
+
+**`@ToolPolicy` liga una herramienta a una política configurada.** Los globs `tools` de una política nombran las
+herramientas por el texto que ve el modelo, que pertenece a tu código: si renombras `payments_transfer` a
+`payments_send`, la política deja de cubrirla sin avisar. Pon el vínculo junto al código:
+
+```java
+@Tool(name = "payments_send", description = "Send money to another account")
+@ToolPolicy(id = "transfers-need-approval")
+public String send(String to, BigDecimal amount) { ... }
+```
+
+```yaml
+countersign:
+  policies:
+    - id: transfers-need-approval   # no hace falta 'tools': @ToolPolicy la nombra
+      when: "#args['amount'] > 1000"
+      decision: require-approval
+```
+
+La herramienta se suma a los objetivos de la política, como si su nombre estuviera en `tools`; la condición, la
+decisión, la prioridad y el modo siguen en la configuración, donde los operadores los cambian sin publicar una versión.
+Repite la anotación para ligar varias políticas; el id también puede nombrar un bean `Policy`. Si el id no corresponde
+a ninguna política (renombrada o eliminada), o el método no es un `@Tool`, la aplicación no arranca: para que una
+política deje de bloquear sin quitarla, pon su `mode` en `monitor`. La línea de arranque cuenta los vínculos
+(`… (0 from @RequiresApproval, 1 bound by @ToolPolicy) …`). Si construyes tu propio bean `PolicyEngine`, pasa antes tus
+políticas por `ToolPolicyBindings.apply`, o el arranque falla ([ADR 0019](docs/adr/0019-tool-policy-annotation.md)).
 
 **Aprobación humana.** Una llamada `require-approval` espera la respuesta de un bean `ApprovalGateway`, como mucho
 `countersign.approval.timeout`. Sin gateway se deniega al momento, y al arrancar se avisa. Para una pantalla de

@@ -5,26 +5,15 @@ import io.github.dvchinx.countersign.core.policy.Condition;
 import io.github.dvchinx.countersign.core.policy.InvalidPolicyException;
 import io.github.dvchinx.countersign.core.policy.Policy;
 import io.github.dvchinx.countersign.core.policy.ToolPattern;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.core.annotation.MergedAnnotation;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.core.type.MethodMetadata;
-import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
-import org.springframework.core.type.classreading.MetadataReader;
-import org.springframework.util.ClassUtils;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.util.StringUtils;
 
@@ -38,6 +27,8 @@ public final class RequiresApprovalPolicies {
 
     /** Prefix of the ids of policies created from {@link RequiresApproval}. */
     public static final String ID_PREFIX = "requires-approval.";
+
+    private static final String ANNOTATION = "@RequiresApproval";
 
     private static final Logger LOG = LoggerFactory.getLogger(RequiresApprovalPolicies.class);
 
@@ -54,35 +45,17 @@ public final class RequiresApprovalPolicies {
      * @throws InvalidPolicyException if {@code @RequiresApproval} is on a method without {@code @Tool}
      */
     public static List<Policy> scan(Collection<String> basePackages, ClassLoader classLoader) {
-        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver(classLoader);
-        CachingMetadataReaderFactory readers = new CachingMetadataReaderFactory(resolver);
         Map<String, Declaration> declarations = new LinkedHashMap<>();
-        for (String basePackage : basePackages) {
-            String pattern = "classpath*:" + ClassUtils.convertClassNameToResourcePath(basePackage) + "/**/*.class";
-            try {
-                for (Resource resource : resolver.getResources(pattern)) {
-                    MetadataReader reader = readers.getMetadataReader(resource);
-                    for (MethodMetadata method :
-                            reader.getAnnotationMetadata().getAnnotatedMethods(RequiresApproval.class.getName())) {
-                        String where = method.getDeclaringClassName() + "." + method.getMethodName() + "()";
-                        MergedAnnotation<Tool> tool = method.getAnnotations().get(Tool.class);
-                        if (!tool.isPresent()) {
-                            throw notATool(where);
-                        }
-                        String name = tool.getString("name");
-                        add(
-                                declarations,
-                                StringUtils.hasText(name) ? name : method.getMethodName(),
-                                method.getAnnotations()
-                                        .get(RequiresApproval.class)
-                                        .getString("reason"),
-                                where);
-                    }
-                }
-            } catch (IOException e) {
-                throw new UncheckedIOException("Could not scan package " + basePackage + " for @RequiresApproval", e);
-            }
-        }
+        ToolMethods.scan(
+                basePackages,
+                classLoader,
+                ANNOTATION,
+                List.of(RequiresApproval.class),
+                method -> add(
+                        declarations,
+                        ToolMethods.toolName(method, ANNOTATION),
+                        method.getAnnotations().get(RequiresApproval.class).getString("reason"),
+                        ToolMethods.where(method)));
         return toPolicies(declarations);
     }
 
@@ -101,19 +74,13 @@ public final class RequiresApprovalPolicies {
             for (Method method : ReflectionUtils.getDeclaredMethods(toolClass)) {
                 RequiresApproval requiresApproval =
                         AnnotatedElementUtils.findMergedAnnotation(method, RequiresApproval.class);
-                if (requiresApproval == null) {
-                    continue;
+                if (requiresApproval != null) {
+                    add(
+                            declarations,
+                            ToolMethods.toolName(toolClass, method, ANNOTATION),
+                            requiresApproval.reason(),
+                            ToolMethods.where(toolClass, method));
                 }
-                String where = toolClass.getName() + "." + method.getName() + "()";
-                Tool tool = AnnotatedElementUtils.findMergedAnnotation(method, Tool.class);
-                if (tool == null) {
-                    throw notATool(where);
-                }
-                add(
-                        declarations,
-                        StringUtils.hasText(tool.name()) ? tool.name() : method.getName(),
-                        requiresApproval.reason(),
-                        where);
             }
         }
         return toPolicies(declarations);
@@ -148,10 +115,5 @@ public final class RequiresApprovalPolicies {
                     Policy.DEFAULT_PRIORITY));
         }
         return List.copyOf(policies);
-    }
-
-    private static InvalidPolicyException notATool(String where) {
-        return new InvalidPolicyException(
-                "@RequiresApproval on " + Objects.requireNonNull(where) + " has no effect: the method is not a @Tool");
     }
 }

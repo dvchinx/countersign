@@ -151,7 +151,9 @@ Agent (ChatClient) ──► GuardedToolCallback.call(input, ctx)               
   - `@RequiresApproval(reason = "...")`: found by scanning the application's packages (ASM, no class
     loading), so it covers tool objects that are not beans. Becomes a mandatory policy: it can only make
     the decision stricter (ADR 0009).
-  - `@ToolPolicy(id = "...")` to attach a named policy from configuration.
+  - `@ToolPolicy(id = "...")`: found by the same scan. Adds the tool to the targets of the configured policy (or
+    `Policy` bean) with that id; everything else stays in configuration. An id that matches no policy, or a method
+    without `@Tool`, stops startup (ADR 0019).
 
 ### Configuration (starter)
 

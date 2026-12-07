@@ -136,7 +136,8 @@ content filter, not instead of one.
   ([ADR 0015](docs/adr/0015-redaction.md)).
 - **Declarative policies:** tool globs (`db_*`), priorities, and conditions written in a sandboxed SpEL
   (`SimpleEvaluationContext`: no type references, no bean access, no arbitrary method calls).
-- **Annotations:** `@RequiresApproval` on your `@Tool` methods. `@ToolPolicy(id = "...")` is planned.
+- **Annotations:** `@RequiresApproval` on your `@Tool` methods, and `@ToolPolicy(id = "...")` to bind a tool to a
+  configured policy so that renaming the tool cannot drop it ([ADR 0019](docs/adr/0019-tool-policy-annotation.md)).
 - **Human in the loop:** a pluggable `ApprovalGateway`. Countersign waits up to a timeout, denies if nobody answers, and records the approver in the receipt.
 - **Who asked:** with Spring Security, the signed-in user is the call's principal, in policies (`#principal`) and in the
   receipt, with no code. Any other source plugs in through `PrincipalResolver`.
@@ -207,7 +208,7 @@ All properties live under `countersign.*`. Only `policies` is needed to get star
 | `countersign.audit.in-memory-capacity` | `10000` | Receipts kept by the default in-memory sink. |
 | `countersign.audit.jdbc.initialize-schema` | `true` | With `countersign-audit-jdbc`: create the receipts table at startup if it is missing. |
 | `countersign.approval.timeout` | `2m` | How long a call waits for a human answer before it is denied. |
-| `countersign.annotation-packages` | | Extra packages scanned for `@RequiresApproval`; your application's packages are always scanned. |
+| `countersign.annotation-packages` | | Extra packages scanned for `@RequiresApproval` and `@ToolPolicy`; your application's packages are always scanned. |
 
 A broken policy or redaction rule (missing tool, bad SpEL, duplicate id, unknown redactor, invalid pattern) stops the
 application at startup with a message that names the property. A typo never leaves a tool silently unguarded.
@@ -368,6 +369,32 @@ A configured `allow` cannot skip the approval, a configured `deny` still wins, a
 tool it is usable with approval even under the default `deny`. Countersign finds the annotation at startup by
 scanning your application's packages, so it also works for tool objects that are not beans
 (`.tools(new BankTools())`). On a method without `@Tool`, it stops the application instead of doing nothing.
+
+**`@ToolPolicy` binds a tool to a configured policy.** A policy's `tools` globs name tools by the text the model sees,
+which your code owns: rename `payments_transfer` to `payments_send` and the policy silently stops covering it. Put the
+link next to the code instead:
+
+```java
+@Tool(name = "payments_send", description = "Send money to another account")
+@ToolPolicy(id = "transfers-need-approval")
+public String send(String to, BigDecimal amount) { ... }
+```
+
+```yaml
+countersign:
+  policies:
+    - id: transfers-need-approval   # no 'tools' needed: @ToolPolicy names it
+      when: "#args['amount'] > 1000"
+      decision: require-approval
+```
+
+The tool joins the policy's targets, as if its name were in `tools`; the condition, decision, priority and mode stay in
+configuration, where operators change them without a release. Repeat the annotation to bind several policies; the id
+can also name a `Policy` bean. If the id matches no policy (renamed or removed), or the method is not a `@Tool`, the
+application does not start: to stop a policy from blocking without removing it, set its `mode` to `monitor`. The
+startup line counts the bindings (`… (0 from @RequiresApproval, 1 bound by @ToolPolicy) …`). If you build your own
+`PolicyEngine` bean, pass your policies through `ToolPolicyBindings.apply` first, or startup fails
+([ADR 0019](docs/adr/0019-tool-policy-annotation.md)).
 
 **Human approval.** A `require-approval` call waits for an `ApprovalGateway` bean, up to
 `countersign.approval.timeout`. Without a gateway it is denied at once, and startup warns about it. For an approval

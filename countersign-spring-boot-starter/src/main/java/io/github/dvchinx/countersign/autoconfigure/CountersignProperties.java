@@ -56,8 +56,8 @@ public class CountersignProperties {
     private List<RedactionProperties> redactions = new ArrayList<>();
 
     /**
-     * Extra packages scanned for @RequiresApproval tool methods. The application's own packages (those of its
-     * @SpringBootApplication class) are always scanned.
+     * Extra packages scanned for @RequiresApproval and @ToolPolicy tool methods. The application's own packages
+     * (those of its @SpringBootApplication class) are always scanned.
      */
     private List<String> annotationPackages = new ArrayList<>();
 
@@ -182,7 +182,10 @@ public class CountersignProperties {
         /** Unique id, recorded in receipts and metrics. Letters, digits, '.', '_' and '-'. */
         private @Nullable String id;
 
-        /** Tool name globs this policy applies to, such as {@code db_*}. At least one. */
+        /**
+         * Tool name globs this policy applies to, such as {@code db_*}. At least one, unless a @ToolPolicy on a tool
+         * method names this policy.
+         */
         private List<String> tools = new ArrayList<>();
 
         /**

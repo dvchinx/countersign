@@ -18,7 +18,7 @@ import io.github.dvchinx.countersign.core.spi.PrincipalResolver;
 import io.github.dvchinx.countersign.core.spi.ReceiptSigner;
 import io.github.dvchinx.countersign.core.spi.Redactor;
 import io.github.dvchinx.countersign.springai.CountersignToolCallingBeanPostProcessor;
-import io.github.dvchinx.countersign.springai.annotation.RequiresApprovalPolicies;
+import io.github.dvchinx.countersign.springai.annotation.ToolPolicyBindings;
 import io.github.dvchinx.countersign.springai.security.SpringSecurityPrincipalResolver;
 import java.time.Clock;
 import java.time.Duration;
@@ -57,6 +57,11 @@ import org.springframework.security.core.context.SecurityContextHolderStrategy;
  * rules, {@link Redactor} beans can be named in {@code countersign.redactions[n].redactors} by their bean name, and every
  * {@link DecisionListener} bean hears about each decision.
  *
+ * <p>Tool methods in the application's packages are scanned at startup: {@code @RequiresApproval} adds a mandatory
+ * policy, and {@code @ToolPolicy} adds the tool to the configured policy or {@link Policy} bean it names (ADR 0019).
+ * A {@link PolicyEngine} of the application's own must apply those bindings with {@link ToolPolicyBindings#apply}, or
+ * startup fails: a binding that silently does nothing would leave its tool less protected than its developer thinks.
+ *
  * <p>When Spring Security is on the classpath, the signed-in user becomes the principal of every tool call that does
  * not carry one in its tool context ({@link SpringSecurityPrincipalResolver}); a {@link PrincipalResolver} bean of the
  * application's own replaces it.
@@ -80,28 +85,33 @@ public class CountersignAutoConfiguration {
             return new CountersignToolCallingBeanPostProcessor(guard);
         }
 
+        /**
+         * {@code @RequiresApproval} and {@code @ToolPolicy} on tool methods, found in the application's packages and
+         * any configured ones.
+         */
         @Bean
-        @ConditionalOnMissingBean
-        PolicyEngine countersignPolicyEngine(
-                CountersignProperties properties, ObjectProvider<Policy> policyBeans, ApplicationContext context) {
-            List<Policy> policies = new ArrayList<>(PolicyFactory.fromProperties(properties.getPolicies()));
-            policyBeans.orderedStream().forEach(policies::add);
-            return new PolicyEngine(
-                    policies,
-                    annotatedPolicies(properties, context),
-                    PolicyFactory.defaultDecision(properties),
-                    properties.getMode());
-        }
-
-        /** Mandatory policies from @RequiresApproval, found in the application's packages and any configured ones. */
-        private static List<Policy> annotatedPolicies(CountersignProperties properties, ApplicationContext context) {
+        ToolAnnotations countersignToolAnnotations(CountersignProperties properties, ApplicationContext context) {
             Set<String> packages = new LinkedHashSet<>(properties.getAnnotationPackages());
             if (AutoConfigurationPackages.has(context)) {
                 packages.addAll(AutoConfigurationPackages.get(context));
             }
             ClassLoader classLoader = context.getClassLoader();
-            return RequiresApprovalPolicies.scan(
+            return ToolAnnotations.scan(
                     packages, classLoader != null ? classLoader : CountersignAutoConfiguration.class.getClassLoader());
+        }
+
+        @Bean
+        @ConditionalOnMissingBean
+        PolicyEngine countersignPolicyEngine(
+                CountersignProperties properties, ObjectProvider<Policy> policyBeans, ToolAnnotations annotations) {
+            List<Policy> policies =
+                    new ArrayList<>(PolicyFactory.fromProperties(properties.getPolicies(), annotations.bindings()));
+            policyBeans.orderedStream().forEach(policies::add);
+            return new PolicyEngine(
+                    ToolPolicyBindings.apply(policies, annotations.bindings()),
+                    annotations.mandatory(),
+                    PolicyFactory.defaultDecision(properties),
+                    properties.getMode());
         }
 
         @Bean
@@ -187,6 +197,7 @@ public class CountersignAutoConfiguration {
         @Bean
         SmartInitializingSingleton countersignStartupReport(
                 PolicyEngine engine,
+                ToolAnnotations annotations,
                 ToolCallGuard guard,
                 ReceiptChain receipts,
                 AuditSink auditSink,
@@ -195,6 +206,7 @@ public class CountersignAutoConfiguration {
                 ObjectProvider<PrincipalResolver> principals,
                 CountersignProperties properties) {
             return () -> {
+                int bindings = annotations.verifyAppliedBy(engine);
                 ApprovalGateway gateway = approvals.getIfUnique();
                 PrincipalResolver principalResolver = principals.getIfUnique();
                 CountersignProperties.Checkpoints checkpoints =
@@ -203,13 +215,15 @@ public class CountersignAutoConfiguration {
                         engine.policies().size() + engine.mandatoryPolicies().size();
                 int redactions = guard.redactionRules().size();
                 LOG.info(
-                        "Countersign is active in {} mode: {} {} ({} from @RequiresApproval), default decision {},"
+                        "Countersign is active in {} mode: {} {} ({} from @RequiresApproval, {} bound by @ToolPolicy),"
+                                + " default decision {},"
                                 + " receipts stream '{}', audit sink {}{}, checkpoints {}, approvals {}, principal from {},"
                                 + " {} redaction {}",
                         engine.mode(),
                         total,
                         total == 1 ? "policy" : "policies",
                         engine.mandatoryPolicies().size(),
+                        bindings,
                         engine.defaultDecision().type(),
                         receipts.streamId(),
                         auditSink.getClass().getSimpleName(),

@@ -7,6 +7,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `@ToolPolicy(id = "...")` ([ADR 0019](docs/adr/0019-tool-policy-annotation.md)), documented since 0.1.0 and now
+  implemented. On a `@Tool` method, it adds the tool to the targets of the configured policy (or `Policy` bean) with
+  that id, as if its name were in `tools`, so renaming the tool no longer drops it from the policy. The policy keeps
+  its condition, decision, reason, priority and mode from configuration, and may now have no `tools` of its own.
+  Repeatable. Startup fails, naming the method and the id, when the id matches no policy, names a policy from
+  `@RequiresApproval`, or the method is not a `@Tool`.
+- `ToolPolicyBindings.scan`, `ToolPolicyBindings.from` and `ToolPolicyBindings.apply`, and `ToolPolicyBinding`, for
+  applications that build their own `PolicyEngine`. With the starter, a `PolicyEngine` bean of your own that does not
+  apply the bindings stops startup.
+
+### Changed
+
+- The startup line counts `@ToolPolicy` bindings: `N policies (M from @RequiresApproval, K bound by @ToolPolicy)`.
+- `countersign.annotation-packages` is also scanned for `@ToolPolicy`.
+
 ## [0.3.0] - 2026-12-05
 
 ### Breaking

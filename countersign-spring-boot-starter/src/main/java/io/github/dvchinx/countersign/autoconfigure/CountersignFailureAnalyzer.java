@@ -30,10 +30,20 @@ class CountersignFailureAnalyzer extends AbstractFailureAnalyzer<CountersignExce
                             + " checkpoints off with countersign.receipts.checkpoints.enabled=false.",
                     cause);
         }
+        if (cause instanceof InvalidPolicyException && message != null && message.startsWith("@ToolPolicy")) {
+            return new FailureAnalysis(
+                    "Countersign could not bind a tool to its policy: " + message,
+                    "Make the id in @ToolPolicy match a policy under countersign.policies or a Policy bean, and put"
+                            + " @ToolPolicy only on @Tool methods. If a policy was renamed, update the annotation; to"
+                            + " keep a policy but stop it from blocking, set its mode to monitor instead of removing"
+                            + " it. A PolicyEngine bean of your own must be built from ToolPolicyBindings.apply.",
+                    cause);
+        }
         if (cause instanceof InvalidPolicyException) {
             return new FailureAnalysis(
                     "Countersign could not load its policies: " + cause.getMessage(),
-                    "Fix the policy under countersign.policies. Each policy needs an id, at least one tool pattern and"
+                    "Fix the policy under countersign.policies. Each policy needs an id, at least one tool pattern"
+                            + " (in 'tools', or from a @ToolPolicy on a tool method) and"
                             + " a decision (allow, deny or require-approval); 'when' must be a valid SpEL expression.",
                     cause);
         }
