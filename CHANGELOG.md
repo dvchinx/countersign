@@ -7,7 +7,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Breaking
+
+- The public API is now every public type outside a package named `internal`
+  ([ADR 0020](docs/adr/0020-public-api-for-1.0.md)). Types that only Countersign's own modules use moved there:
+  - `CanonicalJson`: `io.github.dvchinx.countersign.core.receipt` → `io.github.dvchinx.countersign.core.internal`;
+  - `CountersignToolCallingBeanPostProcessor`: `io.github.dvchinx.countersign.springai` →
+    `io.github.dvchinx.countersign.springai.internal`. To guard a `ToolCallingManager` yourself, use
+    `GuardedToolCallingManager.guard(...)`.
+
+  Types in `internal` packages can change in any release.
+- `GuardedToolCallbackProvider` is removed. Nothing has used it since tools are wrapped automatically (ADR 0006). For
+  a `ChatClient` built by hand, wrap its manager with `GuardedToolCallingManager.guard(...)`, which also guards tools
+  from `ToolCallbackProvider`s.
+
 ### Added
+
+- `GuardedToolCallingManager.guard(ToolCallingManager, Supplier<ToolCallGuard>)`: the same wrapping as
+  `guard(manager, guard)`, including the Spring AI 2.1 variant that can resume calls paused for confirmation, for a
+  guard that does not exist yet when the manager is wrapped, such as a bean resolved on first use.
+- Every published jar sets `Automatic-Module-Name` to its root package: `io.github.dvchinx.countersign.core`,
+  `.springai`, `.autoconfigure`, `.audit.jdbc` and `.test`, so the module names on the module path no longer depend
+  on the jar's file name.
 
 - `@ToolPolicy(id = "...")` ([ADR 0019](docs/adr/0019-tool-policy-annotation.md)), documented since 0.1.0 and now
   implemented. On a `@Tool` method, it adds the tool to the targets of the configured policy (or `Policy` bean) with

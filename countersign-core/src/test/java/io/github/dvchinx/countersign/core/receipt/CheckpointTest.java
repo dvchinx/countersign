@@ -9,6 +9,7 @@ import static io.github.dvchinx.countersign.core.receipt.ReceiptFixtures.transfe
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.dvchinx.countersign.core.internal.CanonicalJson;
 import io.github.dvchinx.countersign.core.model.Checkpoint;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import java.nio.charset.StandardCharsets;

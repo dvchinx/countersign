@@ -1,4 +1,4 @@
-package io.github.dvchinx.countersign.core.receipt;
+package io.github.dvchinx.countersign.core.internal;
 
 import io.github.dvchinx.countersign.core.model.JsonArray;
 import io.github.dvchinx.countersign.core.model.JsonBoolean;
@@ -52,7 +52,13 @@ public final class CanonicalJson {
         return out.toString();
     }
 
-    static byte[] sha256(byte[] bytes) {
+    /**
+     * Hashes bytes with SHA-256, which every Java runtime provides.
+     *
+     * @param bytes the bytes to hash
+     * @return the 32-byte digest
+     */
+    public static byte[] sha256(byte[] bytes) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(bytes);
         } catch (NoSuchAlgorithmException e) {

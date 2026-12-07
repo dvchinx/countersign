@@ -1,6 +1,8 @@
-package io.github.dvchinx.countersign.springai;
+package io.github.dvchinx.countersign.springai.internal;
 
 import io.github.dvchinx.countersign.core.guard.ToolCallGuard;
+import io.github.dvchinx.countersign.springai.GuardedToolCallbackResolver;
+import io.github.dvchinx.countersign.springai.GuardedToolCallingManager;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +28,7 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
  *
  * <p>Not covered: a {@code ChatClient} built by hand with its own {@code ToolCallingManager} (wrap it with
  * {@link GuardedToolCallingManager#guard}), and tool callbacks invoked directly by application code (wrap them with
- * {@link GuardedToolCallback#guard}).
+ * {@link io.github.dvchinx.countersign.springai.GuardedToolCallback#guard GuardedToolCallback.guard}).
  */
 public final class CountersignToolCallingBeanPostProcessor implements BeanPostProcessor {
 
@@ -50,7 +52,7 @@ public final class CountersignToolCallingBeanPostProcessor implements BeanPostPr
                     "Countersign guards tool calls run by '{}' ({})",
                     beanName,
                     bean.getClass().getSimpleName());
-            return GuardedToolCallingManager.create(manager, guard::getObject);
+            return GuardedToolCallingManager.guard(manager, guard::getObject);
         }
         if (bean instanceof ToolCallbackResolver resolver && !(bean instanceof GuardedToolCallbackResolver)) {
             LOG.debug("Countersign guards tools resolved by '{}'", beanName);

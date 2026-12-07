@@ -71,9 +71,10 @@ countersign/
 │   └── io.github.dvchinx.countersign.core
 │       ├── model/                  # ToolInvocation, Decision, PolicyMatch, Receipt...
 │       ├── policy/                 # Policy, PolicyEngine, condition evaluation
-│       ├── receipt/                # Receipt building, hash chaining, signing
+│       ├── receipt/                # Receipt building, hash chaining, signing, verification
+│       ├── internal/               # Not public API (ADR 0020): canonical JSON
 │       └── spi/                    # Ports: AuditSink, ApprovalGateway, Redactor, ReceiptSigner, DecisionListener, PrincipalResolver, CheckpointSink
-├── countersign-spring-ai/             # Adapters: wraps ToolCallback / ToolCallbackProvider
+├── countersign-spring-ai/             # Adapters: wraps ToolCallingManager, ToolCallbackResolver and ToolCallback
 ├── countersign-spring-boot-starter/   # Auto-configuration + @ConfigurationProperties
 ├── countersign-audit-jdbc/            # AuditSink implementation (PostgreSQL, append-only)
 ├── countersign-test/                  # Test helpers for users (assert an agent was blocked, etc.)
@@ -144,7 +145,7 @@ Agent (ChatClient) ──► GuardedToolCallback.call(input, ctx)               
 
 - Decorate tool callbacks instead of modifying them: `GuardedToolCallback` implements
   `ToolCallback` and delegates to the original.
-- Wrapping is automatic: `CountersignToolCallingBeanPostProcessor` decorates Spring AI's
+- Wrapping is automatic: `CountersignToolCallingBeanPostProcessor` (in `springai.internal`) decorates Spring AI's
   `ToolCallingManager` and `ToolCallbackResolver` beans, so every tool a `ChatClient` executes is
   guarded, however it was registered, and users do not change their `@Tool` methods (ADR 0006).
 - Annotations for per-tool policy, read at startup:
@@ -249,8 +250,15 @@ Integration tests that need PostgreSQL use Testcontainers; Docker must be runnin
 
 ## Public API rules
 
-- Public API = everything in `core.model`, `core.spi`, annotations, and `countersign.*` properties.
-- Anything else should be package-private or live in an `internal` package.
+- Public API = every public type outside a package named `internal`, in the five published modules, with its public
+  and protected members, plus the `countersign.*` properties (ADR 0020). In the starter, only the auto-configuration
+  class names are API (users list them in `spring.autoconfigure.exclude`); `CountersignProperties` is public only so
+  Spring Boot can bind it.
+- A type users do not need is package-private, or lives in an `internal` package when another module of the project
+  calls it. Every `internal` package has a `package-info.java` that says "Not public API".
+- `PublicApiArchitectureTest` (in the starter) fails when an API type exposes an `internal` type in a public or
+  protected signature. Adding a public type to an API package is a decision: if users do not need it, it belongs in
+  `internal`.
 - Breaking a public API requires an ADR in `docs/adr/` and a CHANGELOG entry under "Breaking".
 - Keep SPIs small: one method per port when possible, so users can implement them with a lambda.
 

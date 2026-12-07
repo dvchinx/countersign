@@ -15,6 +15,7 @@ import io.github.dvchinx.countersign.core.receipt.Ed25519ReceiptSigner;
 import io.github.dvchinx.countersign.core.receipt.ReceiptChain;
 import io.github.dvchinx.countersign.core.receipt.ReceiptVerifier;
 import io.github.dvchinx.countersign.core.receipt.VerificationResult;
+import io.github.dvchinx.countersign.springai.internal.CountersignToolCallingBeanPostProcessor;
 import io.github.dvchinx.countersign.springai.micrometer.MicrometerDecisionListener;
 import io.github.dvchinx.countersign.springai.spel.SpelCondition;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

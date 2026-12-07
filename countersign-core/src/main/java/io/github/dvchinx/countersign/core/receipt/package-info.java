@@ -1,5 +1,5 @@
 /**
- * Receipt building, canonical JSON, SHA-256 hash chaining and Ed25519 signing, so that any edited or
+ * Receipt building, SHA-256 hash chaining and Ed25519 signing, so that any edited or
  * deleted receipt is detected on verification.
  */
 @NullMarked

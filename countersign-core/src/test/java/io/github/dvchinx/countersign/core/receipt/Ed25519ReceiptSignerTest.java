@@ -3,6 +3,7 @@ package io.github.dvchinx.countersign.core.receipt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.dvchinx.countersign.core.internal.CanonicalJson;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
 import java.util.Base64;

@@ -14,6 +14,10 @@
     <name>Countersign Test</name>
     <description>Test helpers for users (assert an agent was blocked) and abstract contract tests for every SPI.</description>
 
+    <properties>
+        <automatic-module-name>io.github.dvchinx.countersign.test</automatic-module-name>
+    </properties>
+
     <!-- A test library: JUnit and AssertJ are compile-scope on purpose. Users add this module with scope=test. -->
     <dependencies>
         <dependency>

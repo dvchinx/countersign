@@ -14,6 +14,10 @@
     <name>Countersign Spring Boot Starter</name>
     <description>Auto-configuration and countersign.* properties. Add this one dependency to guard your agent's tools.</description>
 
+    <properties>
+        <automatic-module-name>io.github.dvchinx.countersign.autoconfigure</automatic-module-name>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.github.dvchinx</groupId>
@@ -44,6 +48,17 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- PublicApiArchitectureTest checks every published module (ADR 0020); the starter's tests see them all. -->
+        <dependency>
+            <groupId>io.github.dvchinx</groupId>
+            <artifactId>countersign-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- End-to-end tests run real ChatClient tool calls through Spring AI's own auto-configuration. -->

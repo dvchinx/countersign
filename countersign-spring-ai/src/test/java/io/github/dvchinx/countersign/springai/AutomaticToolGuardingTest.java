@@ -7,6 +7,7 @@ import io.github.dvchinx.countersign.core.guard.ToolCallGuard;
 import io.github.dvchinx.countersign.core.model.Decision;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.spi.AuditSink;
+import io.github.dvchinx.countersign.springai.internal.CountersignToolCallingBeanPostProcessor;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
