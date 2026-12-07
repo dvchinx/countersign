@@ -28,7 +28,7 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
  *
  * <p>Not covered: a {@code ChatClient} built by hand with its own {@code ToolCallingManager} (wrap it with
  * {@link GuardedToolCallingManager#guard}), and tool callbacks invoked directly by application code (wrap them with
- * {@link GuardedToolCallback#guard}).
+ * {@link io.github.dvchinx.countersign.springai.GuardedToolCallback#guard GuardedToolCallback.guard}).
  */
 public final class CountersignToolCallingBeanPostProcessor implements BeanPostProcessor {
 
