@@ -13,9 +13,11 @@ match that rule:
 - `countersign-core` has public types in six other packages (`policy`, `receipt`, `guard`, `redaction`, `approval`,
   `audit`). Users rely on most of them: they build `Policy` beans and `PolicyEngine`s, verify receipts with
   `ReceiptVerifier`, and replace the starter's `ReceiptChain`, `ArgumentsHmac` and `ToolCallGuard` beans.
-- `countersign-spring-ai` has public types that only the starter uses (`CountersignToolCallingBeanPostProcessor`,
-  `GuardedToolCallbackResolver`), one loaded by name on Spring AI 2.1 (`ResumableGuardedToolCallingManager`), and
-  one that nothing uses since automatic wrapping (ADR 0006): `GuardedToolCallbackProvider`.
+- `countersign-spring-ai` has a public type that only the starter uses (`CountersignToolCallingBeanPostProcessor`),
+  and one that nothing uses since automatic wrapping (ADR 0006): `GuardedToolCallbackProvider`.
+  `GuardedToolCallbackResolver` is public too, and users need it: `GuardedToolCallingManager` tells whoever wraps a
+  manager by hand to guard its resolver with it. The Spring AI 2.1 variant, `ResumableGuardedToolCallingManager`, is
+  already package-private.
 - `CanonicalJson` is public because other modules (`countersign-spring-ai`, `countersign-test`) call it, not because
   users should.
 - The jars have no `Automatic-Module-Name`, so on the module path their names come from the file names and would
@@ -74,13 +76,19 @@ runs is guarded and nothing wraps providers any more. For a `ChatClient` built b
   public only so the project's own modules can call them; they can change in any release.
 - **Moved to `internal`** (listed under "Breaking"):
   - `core.receipt.CanonicalJson` → `core.internal.CanonicalJson`;
-  - `springai.CountersignToolCallingBeanPostProcessor`, `springai.GuardedToolCallbackResolver` and
-    `springai.ResumableGuardedToolCallingManager` → `springai.internal`.
+  - `springai.CountersignToolCallingBeanPostProcessor` → `springai.internal`. It creates managers through a
+    package-private factory today, so `GuardedToolCallingManager` gains a public
+    `guard(ToolCallingManager, Supplier<ToolCallGuard>)`: the same wrapping as `guard(manager, guard)`, Spring AI 2.1
+    variant included, for a guard that does not exist yet when the manager is wrapped, such as a bean resolved on
+    first use.
+  - `ResumableGuardedToolCallingManager` stays package-private where it is: moving it would force
+    `GuardedToolCallingManager` to open members for it.
 - **Removed:** `springai.GuardedToolCallbackProvider`.
 - **Stays API**, beyond `core.model` and `core.spi`:
   - core: `policy`, `receipt` (but `CanonicalJson`), `guard` (`ToolCallGuard`, `Verdict`, `ResultRedaction`,
     `ResultWithheldException`), `redaction`, `approval`, `audit`;
-  - spring-ai: `annotation`, `GuardedToolCallback`, `GuardedToolCallingManager`, `spel.SpelCondition`,
+  - spring-ai: `annotation`, `GuardedToolCallback`, `GuardedToolCallingManager`, `GuardedToolCallbackResolver`,
+    `spel.SpelCondition`,
     `security.SpringSecurityPrincipalResolver`, `micrometer.*` (for applications without the starter);
   - `countersign-audit-jdbc`: `JdbcAuditSink` with its SQL constants, `JdbcAuditException`;
   - `countersign-test`: the contracts and `TestReceipts`.
