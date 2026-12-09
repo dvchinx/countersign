@@ -76,6 +76,9 @@ These are the reasons people can trust the library. A PR that breaks one will no
   `package-info.java` says "Not public API". `PublicApiArchitectureTest` checks that no API type exposes an internal
   one. Breaking the public API needs an ADR and a CHANGELOG entry
   under "Breaking".
+- After 1.0.0, adding a component to a public record is not a break: keep the previous canonical constructor, marked
+  `@Deprecated(since = "1.x", forRemoval = true)` and passing the new component as empty, until the next major. Say in
+  the CHANGELOG that record patterns over the record need the new component.
 
 ## Tests
 

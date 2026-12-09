@@ -260,6 +260,11 @@ Integration tests that need PostgreSQL use Testcontainers; Docker must be runnin
   protected signature. Adding a public type to an API package is a decision: if users do not need it, it belongs in
   `internal`.
 - Breaking a public API requires an ADR in `docs/adr/` and a CHANGELOG entry under "Breaking".
+- Growing a public record after 1.0.0 is not a break: a new component keeps the previous canonical constructor, marked
+  `@Deprecated(since = "1.x", forRemoval = true)` and delegating with the new component empty (`null` or an empty
+  list), until the next major removes it. Record patterns over the record still need the new component; say so in
+  the CHANGELOG. A new component of `Receipt` also follows the receipt format rule: left out of the hashed JSON when
+  empty, so older receipts keep verifying.
 - Keep SPIs small: one method per port when possible, so users can implement them with a lambda.
 
 ## Documentation
