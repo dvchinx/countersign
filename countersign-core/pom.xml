@@ -14,6 +14,10 @@
     <name>Countersign Core</name>
     <description>Framework-free domain: tool invocations, policies, decisions, receipts and SPIs.</description>
 
+    <properties>
+        <automatic-module-name>io.github.dvchinx.countersign.core</automatic-module-name>
+    </properties>
+
     <!--
         Allowed runtime dependencies: the JDK, JSpecify and (later) one JSON library.
         Anything else needs an ADR. CoreArchitectureTest enforces this at the bytecode level.

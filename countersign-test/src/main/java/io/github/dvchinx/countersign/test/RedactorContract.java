@@ -3,6 +3,7 @@ package io.github.dvchinx.countersign.test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import io.github.dvchinx.countersign.core.internal.CanonicalJson;
 import io.github.dvchinx.countersign.core.model.JsonArray;
 import io.github.dvchinx.countersign.core.model.JsonBoolean;
 import io.github.dvchinx.countersign.core.model.JsonNull;
@@ -10,7 +11,6 @@ import io.github.dvchinx.countersign.core.model.JsonNumber;
 import io.github.dvchinx.countersign.core.model.JsonObject;
 import io.github.dvchinx.countersign.core.model.JsonString;
 import io.github.dvchinx.countersign.core.model.JsonValue;
-import io.github.dvchinx.countersign.core.receipt.CanonicalJson;
 import io.github.dvchinx.countersign.core.spi.Redactor;
 import java.math.BigDecimal;
 import java.util.List;

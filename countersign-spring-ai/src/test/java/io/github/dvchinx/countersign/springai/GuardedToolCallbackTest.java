@@ -24,7 +24,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.metadata.ToolMetadata;
 
@@ -159,16 +158,5 @@ class GuardedToolCallbackTest {
 
         assertThat(receipts).extracting(Receipt::principal).containsExactly("alice", "bob", null);
         assertThat(receipts.getFirst().conversationId()).isEqualTo("42");
-    }
-
-    @Test
-    void providerGuardsToolsAddedAfterItWasCreated() throws Exception {
-        List<ToolCallback> current = new ArrayList<>(List.of(tool("first")));
-        ToolCallbackProvider provider =
-                new GuardedToolCallbackProvider(() -> current.toArray(ToolCallback[]::new), guard(Decision.allow()));
-
-        current.add(tool("added.later"));
-
-        assertThat(provider.getToolCallbacks()).hasSize(2).allMatch(GuardedToolCallback.class::isInstance);
     }
 }

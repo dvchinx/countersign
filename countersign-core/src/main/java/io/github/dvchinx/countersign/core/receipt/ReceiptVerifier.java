@@ -1,5 +1,6 @@
 package io.github.dvchinx.countersign.core.receipt;
 
+import io.github.dvchinx.countersign.core.internal.CanonicalJson;
 import io.github.dvchinx.countersign.core.model.Checkpoint;
 import io.github.dvchinx.countersign.core.model.Receipt;
 import io.github.dvchinx.countersign.core.receipt.VerificationResult.Invalid;
