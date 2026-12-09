@@ -38,7 +38,8 @@ class PolicyTest {
 
     @Test
     void rejectsIdsThatWouldBreakReceiptsOrMetricTags() {
-        assertThatThrownBy(() -> new Policy("", List.of(ToolPattern.of("*")), Condition.always(), Decision.allow(), 0))
+        assertThatThrownBy(() ->
+                        new Policy("", List.of(ToolPattern.of("*")), Condition.always(), Decision.allow(), 0, null))
                 .isInstanceOf(InvalidPolicyException.class);
         assertThatThrownBy(() -> Policy.builder("has space")
                         .tools("*")

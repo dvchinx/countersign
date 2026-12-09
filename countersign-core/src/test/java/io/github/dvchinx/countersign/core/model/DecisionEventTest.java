@@ -19,7 +19,9 @@ class DecisionEventTest {
                 proceeds,
                 evaluationTime,
                 null,
-                auditFailed);
+                auditFailed,
+                List.of(),
+                null);
     }
 
     @Test
@@ -53,7 +55,8 @@ class DecisionEventTest {
                         Duration.ZERO,
                         null,
                         false,
-                        List.of(new Redaction("no-cards", Set.of(Redaction.Target.RESULT)))))
+                        List.of(new Redaction("no-cards", Set.of(Redaction.Target.RESULT))),
+                        null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("redactions apply only to a call that runs");
     }

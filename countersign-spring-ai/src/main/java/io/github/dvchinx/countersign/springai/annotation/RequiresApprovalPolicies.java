@@ -112,7 +112,8 @@ public final class RequiresApprovalPolicies {
                     List.of(ToolPattern.of(toolName)),
                     Condition.always(),
                     Decision.requireApproval(reason),
-                    Policy.DEFAULT_PRIORITY));
+                    Policy.DEFAULT_PRIORITY,
+                    null));
         }
         return List.copyOf(policies);
     }

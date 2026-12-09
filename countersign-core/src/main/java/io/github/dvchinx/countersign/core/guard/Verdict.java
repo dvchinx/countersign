@@ -38,15 +38,6 @@ public sealed interface Verdict permits Verdict.Proceed, Verdict.Refuse {
             Objects.requireNonNull(receipt, "receipt");
             Objects.requireNonNull(resultRedaction, "resultRedaction");
         }
-
-        /**
-         * Creates the verdict for a call with nothing to redact, as 0.1.0 did.
-         *
-         * @param receipt the receipt recorded for the call
-         */
-        public Proceed(Receipt receipt) {
-            this(receipt, null, ResultRedaction.none());
-        }
     }
 
     /**

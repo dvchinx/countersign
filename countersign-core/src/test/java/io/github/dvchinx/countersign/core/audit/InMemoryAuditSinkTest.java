@@ -30,6 +30,8 @@ class InMemoryAuditSinkTest {
                 null,
                 EvaluationResult.Basis.POLICY_MATCHED,
                 List.of("p"),
+                List.of(),
+                null,
                 null,
                 null,
                 null,

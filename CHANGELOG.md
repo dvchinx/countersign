@@ -20,6 +20,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `GuardedToolCallbackProvider` is removed. Nothing has used it since tools are wrapped automatically (ADR 0006). For
   a `ChatClient` built by hand, wrap its manager with `GuardedToolCallingManager.guard(...)`, which also guards tools
   from `ToolCallbackProvider`s.
+- The constructors kept so that code written for 0.1.0 or 0.2.0 still compiled are removed (issue #36). Each record
+  now has only its canonical constructor; pass an empty list or `null` for the components your code did not set:
+  - `Receipt`: the 0.1.0 form (no `redactions`, no `observed`) and the 0.2.0 form (no `observed`). Code that reads
+    receipts back from storage, such as an `AuditSink`, passes `redactions` and `observed` as stored.
+  - `DecisionEvent`: the 0.1.0 form (no `redactions`, no `observed`) and the 0.2.0 form (no `observed`).
+  - `Policy`: the 0.2.0 form without `mode`. `Policy.builder(id)` is the usual way to write a policy in code; with the
+    constructor, pass `null` as `mode` to use the engine's mode.
+  - `Verdict.Proceed(Receipt)`: use `new Verdict.Proceed(receipt, null, ResultRedaction.none())`.
+
+  Receipts and their format do not change: receipts signed by 0.1.0, 0.2.0 and 0.3.0 keep verifying.
 
 ### Added
 
