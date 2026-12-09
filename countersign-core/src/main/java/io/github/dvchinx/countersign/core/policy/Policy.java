@@ -54,21 +54,6 @@ public record Policy(
     }
 
     /**
-     * Creates a policy that uses the engine's mode, as 0.2.0 did. Kept so that {@code Policy} beans written for
-     * 0.2.0 still compile.
-     *
-     * @param id unique id, recorded in receipts and metrics
-     * @param tools the tools this policy applies to; at least one
-     * @param condition when the policy applies, once a tool pattern has matched
-     * @param decision what to do with a call this policy applies to
-     * @param priority evaluation order; lower runs first
-     * @throws InvalidPolicyException if the id is not valid or no tool pattern is given
-     */
-    public Policy(String id, List<ToolPattern> tools, Condition condition, Decision decision, int priority) {
-        this(id, tools, condition, decision, priority, null);
-    }
-
-    /**
      * Returns the mode this policy runs in.
      *
      * @param engineMode the engine's mode, used when this policy does not set its own
