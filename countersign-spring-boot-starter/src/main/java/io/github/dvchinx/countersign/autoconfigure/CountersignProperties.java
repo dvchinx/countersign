@@ -396,6 +396,13 @@ public class CountersignProperties {
         /** Id of this instance's receipt stream. Defaults to the application name plus a random suffix. */
         private @Nullable String streamId;
 
+        /**
+         * Fail at startup instead of generating a key: when true, a missing {@code signing-key} (with no
+         * {@code ReceiptSigner} bean) or {@code args-hmac-key} (with no {@code ArgumentsHmac} bean) stops the
+         * application. Set it in production, where receipts must stay verifiable after a restart (ADR 0021).
+         */
+        private boolean requireKeys;
+
         /** Signed checkpoints of the stream's head, which detect deleted receipts and streams (ADR 0017). */
         private final Checkpoints checkpoints = new Checkpoints();
 
@@ -429,6 +436,14 @@ public class CountersignProperties {
 
         public void setStreamId(@Nullable String streamId) {
             this.streamId = streamId;
+        }
+
+        public boolean isRequireKeys() {
+            return requireKeys;
+        }
+
+        public void setRequireKeys(boolean requireKeys) {
+            this.requireKeys = requireKeys;
         }
 
         public Checkpoints getCheckpoints() {

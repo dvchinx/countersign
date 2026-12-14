@@ -23,6 +23,17 @@ class CountersignFailureAnalyzer extends AbstractFailureAnalyzer<CountersignExce
                             + " and the names of known redactors; 'when' must be a valid SpEL expression.",
                     cause);
         }
+        if (message != null && message.startsWith(ReceiptKeys.REQUIRE_KEYS)) {
+            return new FailureAnalysis(
+                    "Countersign could not start: " + message,
+                    "Set the missing key, usually from a secret: countersign.receipts.signing-key is an Ed25519 private"
+                            + " key (openssl genpkey -algorithm ed25519 -outform DER | base64 -w0) and"
+                            + " countersign.receipts.args-hmac-key is 32+ random bytes (openssl rand -base64 32). A"
+                            + " ReceiptSigner or ArgumentsHmac bean of your own also counts. For a local run, set "
+                            + ReceiptKeys.REQUIRE_KEYS
+                            + "=false to use keys generated at startup.",
+                    cause);
+        }
         if (message != null && message.startsWith("countersign.receipts.checkpoints")) {
             return new FailureAnalysis(
                     "Countersign could not start: " + message,

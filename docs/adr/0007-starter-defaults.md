@@ -33,6 +33,7 @@ user has configured only policies.
 
 - The quickstart works with no secrets and no database, and its YAML is tested by reading it from `README.md`.
 - A production deployment that forgets its keys still enforces policies, but its receipts are not verifiable
-  across restarts. The warnings make that visible. A future `countersign.receipts.require-keys=true` could turn the
-  warning into a startup failure for teams that want that guarantee.
+  across restarts. The warnings make that visible. `countersign.receipts.require-keys=true` turns the warning into a
+  startup failure for teams that want that guarantee; it is off by default
+  ([ADR 0021](0021-require-receipt-keys.md)).
 - Receipts from separate runs form separate streams. Verifying a whole history means verifying each stream.

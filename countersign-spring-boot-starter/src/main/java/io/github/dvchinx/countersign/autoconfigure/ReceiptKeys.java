@@ -19,21 +19,31 @@ import org.slf4j.LoggerFactory;
 /**
  * Loads the configured receipt keys, or generates throwaway ones so that an application with no key configured still
  * starts (the README quickstart has none). Generated keys are announced with a warning, because receipts signed with
- * them cannot be verified, and argument hashes cannot be matched, after a restart.
+ * them cannot be verified, and argument hashes cannot be matched, after a restart. With
+ * {@code countersign.receipts.require-keys=true} a missing key stops the application instead (ADR 0021).
  */
 final class ReceiptKeys {
 
     private static final Logger LOG = LoggerFactory.getLogger(ReceiptKeys.class);
 
+    /** The property that turns a missing key into a startup failure (ADR 0021). */
+    static final String REQUIRE_KEYS = "countersign.receipts.require-keys";
+
     private ReceiptKeys() {}
 
-    static Ed25519ReceiptSigner signer(@Nullable String configuredKey) {
+    static Ed25519ReceiptSigner signer(@Nullable String configuredKey, boolean requireKeys) {
         if (configuredKey != null && !configuredKey.isBlank()) {
             return Ed25519ReceiptSigner.fromPkcs8Base64(configuredKey);
         }
+        if (requireKeys) {
+            throw new ReceiptException(REQUIRE_KEYS + " is true but countersign.receipts.signing-key is not set and"
+                    + " there is no ReceiptSigner bean: receipts would be signed with a key that dies with this"
+                    + " process");
+        }
         KeyPair keys = generateEd25519();
         LOG.warn("countersign.receipts.signing-key is not set: receipts are signed with a key generated at startup and"
-                + " cannot be verified after a restart. Set it (Ed25519, PKCS#8, Base64) in production.");
+                + " cannot be verified after a restart. Set it (Ed25519, PKCS#8, Base64) in production, and set "
+                + REQUIRE_KEYS + "=true so that a missing key stops startup.");
         // A public key is not secret; logging it lets a developer verify receipts from this run.
         LOG.info(
                 "Countersign receipt verification key for this run (X.509, Base64, fingerprint {}): {}",
@@ -88,14 +98,19 @@ final class ReceiptKeys {
         }
     }
 
-    static ArgumentsHmac argumentsHmac(@Nullable String configuredKey) {
+    static ArgumentsHmac argumentsHmac(@Nullable String configuredKey, boolean requireKeys) {
         if (configuredKey != null && !configuredKey.isBlank()) {
             return ArgumentsHmac.fromBase64(configuredKey);
+        }
+        if (requireKeys) {
+            throw new ReceiptException(REQUIRE_KEYS + " is true but countersign.receipts.args-hmac-key is not set and"
+                    + " there is no ArgumentsHmac bean: argument hashes would use a key that dies with this process");
         }
         byte[] key = new byte[ArgumentsHmac.MIN_KEY_BYTES];
         new SecureRandom().nextBytes(key);
         LOG.warn("countersign.receipts.args-hmac-key is not set: argument hashes use a key generated at startup and"
-                + " cannot be matched after a restart. Set it (32+ random bytes, Base64) in production.");
+                + " cannot be matched after a restart. Set it (32+ random bytes, Base64) in production, and set "
+                + REQUIRE_KEYS + "=true so that a missing key stops startup.");
         return new ArgumentsHmac(key);
     }
 
