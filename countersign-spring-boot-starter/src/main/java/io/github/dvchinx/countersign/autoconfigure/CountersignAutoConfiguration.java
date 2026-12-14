@@ -117,13 +117,15 @@ public class CountersignAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         ReceiptSigner countersignReceiptSigner(CountersignProperties properties) {
-            return ReceiptKeys.signer(properties.getReceipts().getSigningKey());
+            CountersignProperties.Receipts receipts = properties.getReceipts();
+            return ReceiptKeys.signer(receipts.getSigningKey(), receipts.isRequireKeys());
         }
 
         @Bean
         @ConditionalOnMissingBean
         ArgumentsHmac countersignArgumentsHmac(CountersignProperties properties) {
-            return ReceiptKeys.argumentsHmac(properties.getReceipts().getArgsHmacKey());
+            CountersignProperties.Receipts receipts = properties.getReceipts();
+            return ReceiptKeys.argumentsHmac(receipts.getArgsHmacKey(), receipts.isRequireKeys());
         }
 
         @Bean

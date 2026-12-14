@@ -204,6 +204,7 @@ All properties live under `countersign.*`. Only `policies` is needed to get star
 | `countersign.receipts.signing-key` | generated | Ed25519 private key, PKCS#8, Base64. |
 | `countersign.receipts.args-hmac-key` | generated | 32+ random bytes, Base64, for the keyed hash of arguments. |
 | `countersign.receipts.stream-id` | app name + random | Receipt chain id for this instance. |
+| `countersign.receipts.require-keys` | `false` | Stop at startup instead of generating a missing `signing-key` or `args-hmac-key`. Set it in production. |
 | `countersign.audit.strict` | `false` | Refuse the call when its receipt cannot be stored. |
 | `countersign.audit.in-memory-capacity` | `10000` | Receipts kept by the default in-memory sink. |
 | `countersign.audit.jdbc.initialize-schema` | `true` | With `countersign-audit-jdbc`: create the receipts table at startup if it is missing. |
@@ -264,7 +265,14 @@ countersign:
     signing-key: ${COUNTERSIGN_SIGNING_KEY}
     verification-key: ${COUNTERSIGN_VERIFICATION_KEY}   # optional: checked at startup, fingerprint logged
     args-hmac-key: ${COUNTERSIGN_ARGS_HMAC_KEY}
+    require-keys: true                                  # a missing key stops startup instead of being generated
 ```
+
+Set `require-keys: true` wherever you keep production configuration, such as `application-prod.yml`, or set
+`COUNTERSIGN_RECEIPTS_REQUIRE_KEYS=true` in the deployment. Then an instance whose secrets did not arrive fails to
+start, instead of signing receipts that cannot be verified after a restart
+([ADR 0021](docs/adr/0021-require-receipt-keys.md)). A `ReceiptSigner` or `ArgumentsHmac` bean of your own counts as
+a configured key.
 
 The verification key is public: give it to whoever audits receipts. With it set, startup fails if it does not match
 the signing key, and logs its fingerprint (`Countersign receipts are signed with the key whose fingerprint is ...`),

@@ -207,6 +207,7 @@ Todas las propiedades viven bajo `countersign.*`. Para empezar solo necesitas `p
 | `countersign.receipts.signing-key` | generada | Clave privada Ed25519, PKCS#8, Base64. |
 | `countersign.receipts.args-hmac-key` | generada | 32 o más bytes aleatorios, Base64, para el hash con clave de los argumentos. |
 | `countersign.receipts.stream-id` | nombre de la app + aleatorio | Id de la cadena de recibos de esta instancia. |
+| `countersign.receipts.require-keys` | `false` | Fallar al arrancar en vez de generar `signing-key` o `args-hmac-key` si faltan. Actívalo en producción. |
 | `countersign.audit.strict` | `false` | Rechaza la llamada si su recibo no se puede guardar. |
 | `countersign.audit.in-memory-capacity` | `10000` | Recibos que guarda el sink en memoria por defecto. |
 | `countersign.audit.jdbc.initialize-schema` | `true` | Con `countersign-audit-jdbc`: crea la tabla de recibos al arrancar si no existe. |
@@ -269,7 +270,14 @@ countersign:
     signing-key: ${COUNTERSIGN_SIGNING_KEY}
     verification-key: ${COUNTERSIGN_VERIFICATION_KEY}   # opcional: se comprueba al arrancar y se registra su huella
     args-hmac-key: ${COUNTERSIGN_ARGS_HMAC_KEY}
+    require-keys: true                                  # si falta una clave, el arranque falla en vez de generarla
 ```
+
+Pon `require-keys: true` donde guardes la configuración de producción, por ejemplo en `application-prod.yml`, o
+define `COUNTERSIGN_RECEIPTS_REQUIRE_KEYS=true` en el despliegue. Así, una instancia a la que no le llegaron sus
+secretos no arranca, en vez de firmar recibos que no se podrán verificar tras un reinicio
+([ADR 0021](docs/adr/0021-require-receipt-keys.md)). Un bean propio de `ReceiptSigner` o `ArgumentsHmac` cuenta como
+clave configurada.
 
 La clave de verificación es pública: dásela a quien audite los recibos. Si la configuras, el arranque falla cuando no
 corresponde a la clave de firma, y se registra su huella (`Countersign receipts are signed with the key whose

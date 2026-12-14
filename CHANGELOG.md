@@ -33,6 +33,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `countersign.receipts.require-keys`: with `true`, a missing `signing-key` or `args-hmac-key` stops the application
+  at startup instead of being generated, so an instance whose secrets did not arrive cannot sign receipts that stop
+  verifying after a restart. A `ReceiptSigner` or `ArgumentsHmac` bean counts as a configured key. Off by default, so
+  the quickstart needs no secrets ([ADR 0021](docs/adr/0021-require-receipt-keys.md)).
 - `GuardedToolCallingManager.guard(ToolCallingManager, Supplier<ToolCallGuard>)`: the same wrapping as
   `guard(manager, guard)`, including the Spring AI 2.1 variant that can resume calls paused for confirmation, for a
   guard that does not exist yet when the manager is wrapped, such as a bean resolved on first use.
