@@ -37,7 +37,9 @@ Release steps:
 1. Move the CHANGELOG's `[Unreleased]` entries under the new version, set the version
    (`./mvnw versions:set -DnewVersion=X.Y.Z -DgenerateBackupPoms=false`) and update the README badges.
 2. Commit, tag `vX.Y.Z`, push the tag; the workflow publishes.
-3. Set the next development version (`X.Y.(Z+1)-SNAPSHOT`) and commit.
+3. Set the next development version (`X.Y.(Z+1)-SNAPSHOT`), set `japicmp.baseline` in the root POM to `X.Y.Z`, and
+   commit. (Amended for issue #37: japicmp compares the public API with that release. After `1.0.0`, also set
+   `japicmp.enforce` to `true`, once, so that an incompatible change fails the build.)
 
 ## Consequences
 

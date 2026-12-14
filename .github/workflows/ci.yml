@@ -41,3 +41,12 @@ jobs:
       - name: Javadoc as released
         if: matrix.spring-ai == '2.0.2'
         run: ./mvnw --batch-mode --no-transfer-progress -Prelease -Dgpg.skip=true -DskipTests package
+
+      # What changed in the public API since the baseline release (japicmp, ADR 0020), on the run's summary page, so a
+      # reviewer sees it without reading the diff. From 1.0.0 an incompatible change already fails Verify.
+      - name: Public API report
+        if: always() && matrix.spring-ai == '2.0.2'
+        run: |
+          for report in */target/japicmp/public-api-compatibility.md; do
+            if [ -f "$report" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
+          done

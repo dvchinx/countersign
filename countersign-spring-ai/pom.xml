@@ -16,6 +16,7 @@
 
     <properties>
         <automatic-module-name>io.github.dvchinx.countersign.springai</automatic-module-name>
+        <japicmp.skip>false</japicmp.skip>
     </properties>
 
     <dependencies>

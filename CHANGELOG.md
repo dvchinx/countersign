@@ -36,6 +36,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `GuardedToolCallingManager.guard(ToolCallingManager, Supplier<ToolCallGuard>)`: the same wrapping as
   `guard(manager, guard)`, including the Spring AI 2.1 variant that can resume calls paused for confirmation, for a
   guard that does not exist yet when the manager is wrapped, such as a bean resolved on first use.
+- The build compares the public API of every published module with the latest release, using japicmp. The report is
+  in each module's `target/japicmp/` and on the CI run's summary page. Before 1.0 it only reports; from 1.0.0 an
+  incompatible change to public API fails the build ([ADR 0020](docs/adr/0020-public-api-for-1.0.md)).
 - Every published jar sets `Automatic-Module-Name` to its root package: `io.github.dvchinx.countersign.core`,
   `.springai`, `.autoconfigure`, `.audit.jdbc` and `.test`, so the module names on the module path no longer depend
   on the jar's file name.

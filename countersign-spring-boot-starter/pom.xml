@@ -16,6 +16,7 @@
 
     <properties>
         <automatic-module-name>io.github.dvchinx.countersign.autoconfigure</automatic-module-name>
+        <japicmp.skip>false</japicmp.skip>
     </properties>
 
     <dependencies>

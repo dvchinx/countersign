@@ -76,6 +76,15 @@
         <automatic-module-name></automatic-module-name>
         <archunit.version>1.5.1</archunit.version>
 
+        <!-- Public API compatibility (ADR 0020): japicmp compares every published module with this release. Before
+             1.0 its report is informational; from 1.0.0 the baseline is the latest release and japicmp.enforce is
+             true, so an incompatible change to public API breaks the build. Published modules set japicmp.skip to
+             false. Release step 3 (ADR 0012) moves the baseline. -->
+        <japicmp.baseline>0.3.0</japicmp.baseline>
+        <japicmp.enforce>false</japicmp.enforce>
+        <japicmp.skip>true</japicmp.skip>
+        <japicmp-maven-plugin.version>0.28.0</japicmp-maven-plugin.version>
+
         <!-- Build plugins (versions aligned with the Spring Boot 4.1.2 plugin management) -->
         <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
         <maven-compiler-plugin.version>3.15.0</maven-compiler-plugin.version>
@@ -276,6 +285,45 @@
                     <execution>
                         <goals>
                             <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>com.github.siom79.japicmp</groupId>
+                <artifactId>japicmp-maven-plugin</artifactId>
+                <version>${japicmp-maven-plugin.version}</version>
+                <configuration>
+                    <skip>${japicmp.skip}</skip>
+                    <oldVersion>
+                        <dependency>
+                            <groupId>${project.groupId}</groupId>
+                            <artifactId>${project.artifactId}</artifactId>
+                            <version>${japicmp.baseline}</version>
+                            <type>jar</type>
+                        </dependency>
+                    </oldVersion>
+                    <parameter>
+                        <!-- Only public and protected members of types outside internal packages are API. -->
+                        <accessModifier>protected</accessModifier>
+                        <excludes>
+                            <exclude>io.github.dvchinx.countersign.*.internal</exclude>
+                            <exclude>io.github.dvchinx.countersign.*.internal.*</exclude>
+                        </excludes>
+                        <onlyModified>true</onlyModified>
+                        <breakBuildOnBinaryIncompatibleModifications>${japicmp.enforce}</breakBuildOnBinaryIncompatibleModifications>
+                        <breakBuildOnSourceIncompatibleModifications>${japicmp.enforce}</breakBuildOnSourceIncompatibleModifications>
+                        <skipHtmlReport>true</skipHtmlReport>
+                        <skipXmlReport>true</skipXmlReport>
+                        <markdownTitle>${project.artifactId}: public API changes since ${japicmp.baseline}</markdownTitle>
+                    </parameter>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>public-api-compatibility</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>cmp</goal>
                         </goals>
                     </execution>
                 </executions>

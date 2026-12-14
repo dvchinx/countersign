@@ -16,6 +16,7 @@
 
     <properties>
         <automatic-module-name>io.github.dvchinx.countersign.core</automatic-module-name>
+        <japicmp.skip>false</japicmp.skip>
     </properties>
 
     <!--
