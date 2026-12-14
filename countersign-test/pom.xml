@@ -16,6 +16,7 @@
 
     <properties>
         <automatic-module-name>io.github.dvchinx.countersign.test</automatic-module-name>
+        <japicmp.skip>false</japicmp.skip>
     </properties>
 
     <!-- A test library: JUnit and AssertJ are compile-scope on purpose. Users add this module with scope=test. -->

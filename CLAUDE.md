@@ -265,6 +265,9 @@ Integration tests that need PostgreSQL use Testcontainers; Docker must be runnin
   list), until the next major removes it. Record patterns over the record still need the new component; say so in
   the CHANGELOG. A new component of `Receipt` also follows the receipt format rule: left out of the hashed JSON when
   empty, so older receipts keep verifying.
+- japicmp checks the public API of every published module against `japicmp.baseline` (the latest release) in
+  `verify`; the report is in `target/japicmp/` and on the CI run's summary. It only reports before 1.0; from 1.0.0
+  (`japicmp.enforce=true`) an incompatible change fails the build. Internal packages are excluded.
 - Keep SPIs small: one method per port when possible, so users can implement them with a lambda.
 
 ## Documentation

@@ -79,6 +79,10 @@ These are the reasons people can trust the library. A PR that breaks one will no
 - After 1.0.0, adding a component to a public record is not a break: keep the previous canonical constructor, marked
   `@Deprecated(since = "1.x", forRemoval = true)` and passing the new component as empty, until the next major. Say in
   the CHANGELOG that record patterns over the record need the new component.
+- japicmp compares every published module with the latest release (`japicmp.baseline` in the root POM). Its report is
+  in each module's `target/japicmp/` and on the summary page of the pull request's CI run. Before 1.0 it only reports;
+  from 1.0.0 an incompatible change to public API fails the build. A break that is meant to happen waits for the
+  next major version, with an ADR and a CHANGELOG entry under "Breaking".
 
 ## Tests
 
