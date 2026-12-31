@@ -547,7 +547,7 @@ tocar el motor de políticas:
 - **`CheckpointSink`:** un testigo para los checkpoints: un bucket con object lock, Kafka o tu SIEM
 
 Pasar el test de contrato del puerto en `countersign-test` es el requisito para hacer merge (hoy existen
-`AuditSinkContract`, `CheckpointSinkContract`, `DecisionListenerContract`, `RedactorContract` y
+`AuditSinkContract`, `CheckpointSinkContract`, `DecisionListenerContract`, `PrincipalResolverContract`, `RedactorContract` y
 `ReceiptSignerContract`; escribir los contratos de los otros puertos es una buena primera contribución). Empieza por
 [`CONTRIBUTING.md`](CONTRIBUTING.md) (en inglés); los issues con la etiqueta `good first issue` son el mejor punto
 de partida. El código, los comentarios y los commits se escriben en inglés, pero puedes abrir issues y discusiones

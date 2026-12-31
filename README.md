@@ -533,7 +533,7 @@ touching the policy engine:
 - **`CheckpointSink`:** a witness for checkpoints: a bucket with object lock, Kafka, or your SIEM
 
 Passing the port's contract test in `countersign-test` is the bar for merging (`AuditSinkContract`,
-`CheckpointSinkContract`, `DecisionListenerContract`, `RedactorContract` and `ReceiptSignerContract` today; contracts for
+`CheckpointSinkContract`, `DecisionListenerContract`, `PrincipalResolverContract`, `RedactorContract` and `ReceiptSignerContract` today; contracts for
 the other ports are good first contributions). Start with
 [`CONTRIBUTING.md`](CONTRIBUTING.md); issues labelled `good first issue` are the best place to begin. To report a
 vulnerability, see [`SECURITY.md`](SECURITY.md).

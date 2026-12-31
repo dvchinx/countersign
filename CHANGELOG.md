@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Receipts and their format do not change: receipts signed by 0.1.0, 0.2.0 and 0.3.0 keep verifying.
 
 ### Added
+- `PrincipalResolverContract` in `countersign-test`: the contract every `PrincipalResolver` must pass, run against `SpringSecurityPrincipalResolver`.
 
 - `countersign.receipts.require-keys`: with `true`, a missing `signing-key` or `args-hmac-key` stops the application
   at startup instead of being generated, so an instance whose secrets did not arrive cannot sign receipts that stop

@@ -32,7 +32,8 @@ without touching the policy engine.
 | `ReceiptSigner`    | Signs receipt hashes: KMS, HSM, Vault                     | `ReceiptSignerContract`             |
 | `Redactor`         | Masks data in tool calls: national ids, cards, IBANs      | `RedactorContract`                  |
 | `CheckpointSink`   | Keeps checkpoints out of the audit store's reach: S3 with object lock, Kafka, a SIEM | `CheckpointSinkContract` |
-| `DecisionListener` | Observes every decision: metrics, alerts, logs            | `DecisionListenerContract`          |
+| `DecisionListener` | Observes every decision: metrics, alerts, logs            | `DecisionListenerContract`|
+| `PrincipalResolver` | Says who a call acts for: a gateway header, a JWT, an MCP client's identity | `PrincipalResolverContract` |`          |
 
 Redaction is not a decision but an obligation on calls that run: every matching redaction rule applies, whatever
 decided access ([ADR 0015](docs/adr/0015-redaction.md)).
