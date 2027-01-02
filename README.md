@@ -72,7 +72,7 @@ countersign:
   policies:
     - id: no-destructive-sql
       tools: ["db_*"]
-      when: "#args['query'] matches '(?i).*\\b(drop|truncate|delete)\\b.*'"
+      when: "#args['query'] matches '(?is).*\\b(drop|truncate|delete)\\b.*'"
       decision: deny
     - id: transfers-need-approval
       tools: ["payments_transfer"]
@@ -214,6 +214,9 @@ All properties live under `countersign.*`. Only `policies` is needed to get star
 A broken policy or redaction rule (missing tool, bad SpEL, duplicate id, unknown redactor, invalid pattern) stops the
 application at startup with a message that names the property. A typo never leaves a tool silently unguarded.
 
+[Writing policy conditions](docs/guides/policy-conditions.md) explains what `when` can read, what the sandbox does not
+allow, and how missing arguments behave, with examples to copy.
+
 **Rolling out with monitor mode.** A wrong policy in production blocks real users, and the default `deny` blocks every
 tool you forgot to cover. In monitor mode, Countersign evaluates and records every call but blocks nothing: a
 monitored `deny` lets the call run, and a monitored `require-approval` asks nobody. Each receipt keeps what really
@@ -225,7 +228,7 @@ countersign:
   policies:
     - id: no-destructive-sql
       tools: ["db_*"]
-      when: "#args['query'] matches '(?i).*\\b(drop|truncate|delete)\\b.*'"
+      when: "#args['query'] matches '(?is).*\\b(drop|truncate|delete)\\b.*'"
       decision: deny
       mode: enforce                 # already trusted: blocks even in monitor mode
     - id: transfers-need-approval

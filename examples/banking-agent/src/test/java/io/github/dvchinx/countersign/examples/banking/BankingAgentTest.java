@@ -7,7 +7,11 @@ import io.github.dvchinx.countersign.core.audit.InMemoryAuditSink;
 import io.github.dvchinx.countersign.core.model.ApprovalOutcome;
 import io.github.dvchinx.countersign.core.model.ApprovalRequest;
 import io.github.dvchinx.countersign.core.model.Decision;
+import io.github.dvchinx.countersign.core.model.EvaluationResult;
+import io.github.dvchinx.countersign.core.model.JsonObject;
 import io.github.dvchinx.countersign.core.model.Receipt;
+import io.github.dvchinx.countersign.core.model.ToolInvocation;
+import io.github.dvchinx.countersign.core.policy.PolicyEngine;
 import io.github.dvchinx.countersign.core.receipt.ReceiptChain;
 import io.github.dvchinx.countersign.core.receipt.ReceiptVerifier;
 import io.github.dvchinx.countersign.core.receipt.VerificationResult;
@@ -40,6 +44,9 @@ class BankingAgentTest {
 
     @Autowired
     ReceiptVerifier verifier;
+
+    @Autowired
+    PolicyEngine engine;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -157,6 +164,18 @@ class BankingAgentTest {
             assertThat(receipt.matchedPolicies()).containsExactly("no-destructive-sql");
             assertThat(receipt.redactions()).isEmpty();
         });
+    }
+
+    @Test
+    void refusesToDropATableOnASecondLine() {
+        EvaluationResult result = engine.evaluate(ToolInvocation.of(
+                "db_query",
+                JsonObject.builder()
+                        .put("query", "SELECT 1;\nDROP TABLE transactions")
+                        .build()));
+
+        assertThat(result.decision().type()).isEqualTo(Decision.Type.DENY);
+        assertThat(result.policyId()).isEqualTo("no-destructive-sql");
     }
 
     @Test

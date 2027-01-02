@@ -37,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   at startup instead of being generated, so an instance whose secrets did not arrive cannot sign receipts that stop
   verifying after a restart. A `ReceiptSigner` or `ArgumentsHmac` bean counts as a configured key. Off by default, so
   the quickstart needs no secrets ([ADR 0021](docs/adr/0021-require-receipt-keys.md)).
+- A guide to [writing policy conditions](docs/guides/policy-conditions.md): variables, what the sandbox does not allow,
+  missing arguments, text checks, and a cookbook whose examples are tested as written.
 - `GuardedToolCallingManager.guard(ToolCallingManager, Supplier<ToolCallGuard>)`: the same wrapping as
   `guard(manager, guard)`, including the Spring AI 2.1 variant that can resume calls paused for confirmation, for a
   guard that does not exist yet when the manager is wrapped, such as a bean resolved on first use.
@@ -67,6 +69,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The startup line counts `@ToolPolicy` bindings: `N policies (M from @RequiresApproval, K bound by @ToolPolicy)`.
 - `countersign.annotation-packages` is also scanned for `@ToolPolicy`.
+
+### Fixed
+
+- The `no-destructive-sql` example policy in the READMEs and the banking agent missed SQL written on several lines,
+  because `.` does not match a line break in a regular expression. In the banking agent, `SELECT 1;` followed by `DROP`
+  on a new line was allowed. The pattern now starts with `(?is)`. If you copied it, change `(?i)` to `(?is)`.
 
 ## [0.3.0] - 2026-12-05
 
