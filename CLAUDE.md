@@ -171,7 +171,7 @@ countersign:
   policies:
     - id: no-destructive-sql
       tools: ["db_*"]
-      when: "#args['query'] matches '(?i).*\\b(drop|truncate|delete)\\b.*'"
+      when: "#args['query'] matches '(?is).*\\b(drop|truncate|delete)\\b.*'"
       decision: deny
       reason: "Destructive SQL is not allowed from agents"
     - id: transfers-need-approval

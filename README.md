@@ -72,7 +72,7 @@ countersign:
   policies:
     - id: no-destructive-sql
       tools: ["db_*"]
-      when: "#args['query'] matches '(?i).*\\b(drop|truncate|delete)\\b.*'"
+      when: "#args['query'] matches '(?is).*\\b(drop|truncate|delete)\\b.*'"
       decision: deny
     - id: transfers-need-approval
       tools: ["payments_transfer"]
@@ -225,7 +225,7 @@ countersign:
   policies:
     - id: no-destructive-sql
       tools: ["db_*"]
-      when: "#args['query'] matches '(?i).*\\b(drop|truncate|delete)\\b.*'"
+      when: "#args['query'] matches '(?is).*\\b(drop|truncate|delete)\\b.*'"
       decision: deny
       mode: enforce                 # already trusted: blocks even in monitor mode
     - id: transfers-need-approval

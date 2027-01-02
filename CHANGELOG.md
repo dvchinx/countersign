@@ -68,6 +68,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The startup line counts `@ToolPolicy` bindings: `N policies (M from @RequiresApproval, K bound by @ToolPolicy)`.
 - `countersign.annotation-packages` is also scanned for `@ToolPolicy`.
 
+### Fixed
+
+- The `no-destructive-sql` example policy in the READMEs and the banking agent missed SQL written on several lines,
+  because `.` does not match a line break in a regular expression. In the banking agent, `SELECT 1;` followed by `DROP`
+  on a new line was allowed. The pattern now starts with `(?is)`. If you copied it, change `(?i)` to `(?is)`.
+
 ## [0.3.0] - 2026-12-05
 
 ### Breaking
