@@ -176,6 +176,9 @@ content filter, not instead of one.
 }
 ```
 
+[Verifying receipts as an auditor](docs/guides/verifying-receipts.md) explains how to check a whole audit store, what
+each failure means, and what receipts cannot prove.
+
 ## Configuration
 
 All properties live under `countersign.*`. Only `policies` is needed to get started.

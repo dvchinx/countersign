@@ -46,6 +46,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Every published jar sets `Automatic-Module-Name` to its root package: `io.github.dvchinx.countersign.core`,
   `.springai`, `.autoconfigure`, `.audit.jdbc` and `.test`, so the module names on the module path no longer depend
   on the jar's file name.
+- A guide to [verifying receipts as an auditor](docs/guides/verifying-receipts.md): a program that checks a whole audit
+  store against its checkpoints, what each failure means, and what receipts cannot prove. Its code is compiled and
+  tested against real tampering.
 - `DecisionListenerContract` in `countersign-test`: the tests every `DecisionListener` must pass. It checks that a
   listener handles every kind of event the guard can send, and withheld results, without throwing. Both Micrometer
   listeners pass it.

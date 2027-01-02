@@ -179,6 +179,9 @@ filtro de contenido, no en lugar de uno.
 }
 ```
 
+La guía [Verifying receipts as an auditor](docs/guides/verifying-receipts.md) (en inglés) explica cómo comprobar todo un
+almacén de auditoría, qué significa cada fallo y qué no pueden demostrar los recibos.
+
 ## Configuración
 
 Todas las propiedades viven bajo `countersign.*`. Para empezar solo necesitas `policies`.
