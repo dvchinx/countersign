@@ -522,9 +522,19 @@ wrap it with `GuardedToolCallingManager.guard(...)`, or inject `ChatClient.Build
 | `examples/mcp-server-guarded`     | Guarding tools exposed through an MCP server                       |
 | `compat/spring-ai-2.1`            | Tests on Spring AI 2.1 (tool call confirmation); not published     |
 
-**Requirements:** Java 21, Spring Boot 4.x, Spring AI 2.0.1 or later. Tested on Spring AI 2.0 and 2.1. On 2.1,
-Spring AI's tool call confirmation works with Countersign: a call a person confirms still goes through your policies,
-and a policy `deny` wins over the person's `allow`.
+## Compatibility
+
+|             | Supported versions           |
+|-------------|------------------------------|
+| Java        | 21                           |
+| Spring Boot | 4.x                          |
+| Spring AI   | 2.0.x (from 2.0.1) and 2.1.x |
+
+1.0.0 is not released yet; 1.x will support these same versions. [`SECURITY.md`](SECURITY.md) has the full 1.x policy:
+security fixes, when a Spring AI line can be dropped, and what 1.x promises about stored receipts and the JDBC schema.
+
+Tested on Spring AI 2.0 and 2.1. On 2.1, Spring AI's tool call confirmation works with Countersign: a call a person
+confirms still goes through your policies, and a policy `deny` wins over the person's `allow`.
 
 ## Contributing
 

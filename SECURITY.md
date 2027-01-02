@@ -12,6 +12,18 @@ Countersign is pre-1.0. Fixes go into the latest minor release only.
 | 0.3.x   | Yes       |
 | < 0.3   | No        |
 
+## Support and compatibility policy for 1.x
+
+1.0.0 is not released yet. This policy takes effect with it; until then, the section above applies.
+
+- **Security fixes** go into the latest 1.x minor release only. When 1.0.0 is out, 0.x stops getting fixes.
+- **Platform:** 1.x will support Java 21, Spring Boot 4.x, and Spring AI 2.0.x (from 2.0.1) and 2.1.x. Once Spring AI
+  stops supporting one of its lines, Countersign may drop that line in a minor release, never in a patch release. The
+  [CHANGELOG](CHANGELOG.md) will say so.
+- **Receipts** written by any earlier release, 0.x included, will keep verifying in every 1.x release.
+- **JDBC schema** changes (`countersign-audit-jdbc`) will ship only in minor releases, with the upgrade SQL in the
+  CHANGELOG.
+
 ## Reporting a vulnerability
 
 Please report privately through

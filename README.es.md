@@ -535,9 +535,21 @@ tú con `ChatClient.create(model)` tiene su propio gestor de herramientas: envu�
 | `examples/mcp-server-guarded`     | Protección de herramientas expuestas a través de un servidor MCP      |
 | `compat/spring-ai-2.1`            | Tests sobre Spring AI 2.1 (confirmación de llamadas); no se publica   |
 
-**Requisitos:** Java 21, Spring Boot 4.x, Spring AI 2.0.1 o superior. Probado con Spring AI 2.0 y 2.1. En la 2.1,
-la confirmación de llamadas a herramientas de Spring AI funciona con Countersign: una llamada que una persona confirma
-sigue pasando por tus políticas, y un `deny` de una política gana al `allow` de la persona.
+## Compatibilidad
+
+|             | Versiones compatibles          |
+|-------------|--------------------------------|
+| Java        | 21                             |
+| Spring Boot | 4.x                            |
+| Spring AI   | 2.0.x (desde la 2.0.1) y 2.1.x |
+
+La `1.0.0` todavía no se ha publicado; la 1.x será compatible con estas mismas versiones. [`SECURITY.md`](SECURITY.md)
+(en inglés) tiene la política completa de la 1.x: correcciones de seguridad, cuándo se puede dejar de dar soporte a
+una línea de Spring AI y qué promete la 1.x sobre los recibos guardados y el esquema JDBC.
+
+Probado con Spring AI 2.0 y 2.1. En la 2.1, la confirmación de llamadas a herramientas de Spring AI funciona con
+Countersign: una llamada que una persona confirma sigue pasando por tus políticas, y un `deny` de una política gana al
+`allow` de la persona.
 
 ## Contribuir
 

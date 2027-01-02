@@ -70,6 +70,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `SECURITY.md` states the support and compatibility policy that 1.x will follow, and the READMEs have a compatibility
+  table.
 - The startup line counts `@ToolPolicy` bindings: `N policies (M from @RequiresApproval, K bound by @ToolPolicy)`.
 - `countersign.annotation-packages` is also scanned for `@ToolPolicy`.
 
