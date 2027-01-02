@@ -217,6 +217,9 @@ Todas las propiedades viven bajo `countersign.*`. Para empezar solo necesitas `p
 Una política o regla de redacción rota (sin herramientas, SpEL inválido, id duplicado, redactor desconocido, patrón
 inválido) detiene la aplicación al arrancar con un mensaje que nombra la propiedad. Una errata nunca deja una herramienta sin proteger en silencio.
 
+La guía [Writing policy conditions](docs/guides/policy-conditions.md) (en inglés) explica qué puede leer `when`, qué no
+permite el sandbox y qué pasa cuando falta un argumento, con ejemplos para copiar.
+
 **Despliegue con el modo monitor.** Una política equivocada en producción bloquea a usuarios reales, y el `deny` por
 defecto bloquea cada herramienta que olvidaste cubrir. En modo monitor, Countersign evalúa y registra cada llamada
 pero no bloquea nada: un `deny` monitoreado deja correr la llamada, y un `require-approval` monitoreado no le pregunta
